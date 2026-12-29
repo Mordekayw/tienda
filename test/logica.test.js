@@ -70,3 +70,85 @@ test('money format', () => {
   assert.equal(L.dinero(1234.5, 'S/'), 'S/ 1234.50');
   assert.equal(L.dinero(-3, 'S/'), '-S/ 3.00');
 });
+
+// ---------- S11: chart aggregation ----------
+
+const datosGraf = {
+  ventas: [
+    { id: 'a', fecha: '2025-03-03', prenda: 'Polo', precio: 35, ganancia: 15, metodo_pago: 'Efectivo' },
+    { id: 'b', fecha: '2025-03-03', prenda: ' polo ', precio: 25, ganancia: null, metodo_pago: 'Yape' },
+    { id: 'c', fecha: '2025-03-05', prenda: 'Casaca', precio: 80, ganancia: 30, metodo_pago: '' },
+    { id: 'd', fecha: '2025-03-20', prenda: 'Jean', precio: 60, ganancia: 20, metodo_pago: 'Yape' },
+    { id: 'e', fecha: '2025-02-28', prenda: 'Jean', precio: 50, ganancia: 10 },
+    { id: 'f', fecha: '2024-04-10', prenda: 'Short', precio: 20, ganancia: 5, metodo_pago: 'Otro' },
+    { id: 'g', fecha: '2024-03-31', prenda: 'Short', precio: 99, ganancia: 9 },
+  ],
+};
+
+test('series hoy/semana: the 7 days Monday to Sunday with vendido, ganancia and count', () => {
+  for (const periodo of ['hoy', 'semana']) {
+    const s = L.serieVentas(datosGraf, periodo, '2025-03-05');
+    assert.equal(s.length, 7);
+    assert.deepEqual(s.map((p) => p.clave),
+      ['2025-03-03', '2025-03-04', '2025-03-05', '2025-03-06', '2025-03-07', '2025-03-08', '2025-03-09']);
+    assert.deepEqual(s.map((p) => p.etiqueta), ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']);
+    assert.deepEqual([s[0].vendido, s[0].ganancia, s[0].cantidad], [60, 15, 2]);
+    assert.deepEqual([s[1].vendido, s[1].ganancia, s[1].cantidad], [0, 0, 0]);
+    assert.deepEqual([s[2].vendido, s[2].ganancia, s[2].cantidad], [80, 30, 1]);
+    assert.equal(s[0].titulo, 'Lunes 3 de marzo');
+  }
+});
+
+test('series mes: one point per day of the month', () => {
+  const s = L.serieVentas(datosGraf, 'mes', '2025-03-05');
+  assert.equal(s.length, 31);
+  assert.equal(s[0].clave, '2025-03-01');
+  assert.equal(s[0].etiqueta, '1');
+  assert.equal(s[30].etiqueta, '31');
+  assert.equal(s[19].vendido, 60);
+  assert.equal(L.serieVentas(datosGraf, 'mes', '2025-02-10').length, 28);
+});
+
+test('series todo: last 12 months ending in the current month, grouped by month', () => {
+  const s = L.serieVentas(datosGraf, 'todo', '2025-03-05');
+  assert.equal(s.length, 12);
+  assert.equal(s[0].clave, '2024-04');
+  assert.equal(s[11].clave, '2025-03');
+  assert.deepEqual(s.map((p) => p.etiqueta).slice(0, 2), ['abr', 'may']);
+  assert.equal(s[0].vendido, 20); // 2024-03-31 falls outside the window
+  assert.equal(s[10].clave, '2025-02');
+  assert.equal(s[10].vendido, 50);
+  assert.deepEqual([s[11].vendido, s[11].ganancia, s[11].cantidad], [200, 65, 4]);
+  assert.equal(s[11].titulo, 'marzo 2025');
+  assert.equal(L.serieVentas({}, 'todo', '2025-01-15')[0].clave, '2024-02');
+});
+
+test('series with no sales: all zeros', () => {
+  const s = L.serieVentas({ ventas: [] }, 'semana', HOY);
+  assert.equal(s.length, 7);
+  assert.ok(s.every((p) => p.vendido === 0 && p.ganancia === 0 && p.cantidad === 0));
+});
+
+test('top prendas: by number of sales, ties by total, names merged ignoring case/spaces, max 5', () => {
+  const top = L.topPrendas(datosGraf, 'mes', '2025-03-05');
+  assert.deepEqual(top, [
+    { prenda: 'Polo', cantidad: 2, total: 60 },
+    { prenda: 'Casaca', cantidad: 1, total: 80 },
+    { prenda: 'Jean', cantidad: 1, total: 60 },
+  ]);
+  const muchas = { ventas: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((p, i) => ({ fecha: HOY, prenda: p, precio: i + 1 })) };
+  assert.equal(L.topPrendas(muchas, 'hoy', HOY).length, 5);
+  assert.deepEqual(L.topPrendas({ ventas: [] }, 'todo', HOY), []);
+});
+
+test('payment split: Efectivo, Yape and Sin indicar for the period, amounts and counts', () => {
+  const p = L.pagoVentas(datosGraf, 'mes', '2025-03-05', ['Efectivo', 'Yape']);
+  assert.deepEqual(p, [
+    { metodo: 'Efectivo', cantidad: 1, monto: 35 },
+    { metodo: 'Yape', cantidad: 2, monto: 85 },
+    { metodo: 'Sin indicar', cantidad: 1, monto: 80 },
+  ]);
+  const todo = L.pagoVentas(datosGraf, 'todo', '2025-03-05', ['Efectivo', 'Yape']);
+  assert.deepEqual(todo[2], { metodo: 'Sin indicar', cantidad: 4, monto: 80 + 50 + 20 + 99 });
+  assert.deepEqual(L.pagoVentas({}, 'hoy', HOY, ['Efectivo', 'Yape']).map((x) => x.monto), [0, 0, 0]);
+});

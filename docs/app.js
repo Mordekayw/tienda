@@ -12,6 +12,7 @@
   let periodo = 'hoy';
   let filtro = 'todo';
   let vistaActual = 'inicio';
+  let ultimoNeto = {}; // last amount shown in each hero, so the next one counts from it
 
   // ---------- icons (Lucide paths; constant markup only, never user data) ----------
 
@@ -28,6 +29,7 @@
     alerta: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
     actualizar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
     salir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    exito: '<circle class="exito-circulo" pathLength="1" cx="12" cy="12" r="10"/><path class="exito-check" pathLength="1" d="m7.5 12.5 3 3 6-6.5"/>',
     nube: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m2 2 20 20"/>',
   };
 
@@ -105,6 +107,36 @@
     temporizador = setTimeout(() => { a.hidden = true; }, esError ? 5000 : 2500);
   }
 
+  let temporizadorExito;
+  function cerrarExito() {
+    clearTimeout(temporizadorExito);
+    $('#exito').hidden = true;
+  }
+
+  // Animated "saved" popup; closes by itself after ~1.8s or on tap.
+  function exito(titulo, lineas) {
+    const caja = $('#exito');
+    caja.replaceChildren(el('div', { className: 'exito-tarjeta' }, [
+      el('div', { className: 'exito-icono' }, [icono('exito')]),
+      el('h2', { textContent: titulo }),
+    ].concat(lineas.map((l) => el('p', { className: l.clase || '', textContent: l.texto })))));
+    caja.hidden = false;
+    clearTimeout(temporizadorExito);
+    temporizadorExito = setTimeout(cerrarExito, 1800);
+  }
+
+  function lineasGuardado(tipo, x) {
+    if (tipo === 'ventas') {
+      const l = [{ texto: x.prenda + ' · ' + dinero(x.precio) }];
+      if (x.ganancia != null) l.push({ texto: 'Ganancia: ' + dinero(x.ganancia), clase: 'exito-ganancia' + (x.ganancia < 0 ? ' perdida' : '') });
+      return l;
+    }
+    if (tipo === 'compras') {
+      return [{ texto: x.prenda + ' · ' + plural(x.cantidad, 'unidad', 'unidades') + ' · ' + dinero(x.total) }];
+    }
+    return [{ texto: x.concepto + ' · ' + dinero(x.monto) }];
+  }
+
   function confirmar(titulo, texto) {
     const d = $('#confirmar');
     $('#confirmar-titulo').textContent = titulo;
@@ -139,15 +171,34 @@
 
   const ETIQUETA_PERIODO = { hoy: 'Te queda hoy', semana: 'Te queda esta semana', mes: 'Te queda este mes', todo: 'Te queda en total' };
 
-  function hero(r, p) {
+  const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Counts the hero amount from the previous value to the new one (text is already final if motion is off).
+  function contar(nodo, clave, hasta) {
+    const desde = ultimoNeto[clave] == null ? 0 : ultimoNeto[clave];
+    if (desde === hasta || sinMovimiento()) { ultimoNeto[clave] = hasta; return; }
+    const t0 = performance.now();
+    nodo.textContent = dinero(desde);
+    const paso = (t) => {
+      if (!nodo.isConnected) return; // view repainted: the next paint restarts from the last finished value
+      const k = Math.min(1, (t - t0) / 700);
+      nodo.textContent = dinero(desde + (hasta - desde) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(paso); else ultimoNeto[clave] = hasta;
+    };
+    requestAnimationFrame(paso);
+  }
+
+  function hero(r, p, clave) {
     const sinCosto = r.sinCosto > 0 ? el('p', { className: 'hero-nota' }, [icono('alerta'), el('span', {
       textContent: r.sinCosto + (r.sinCosto === 1 ? ' venta no tiene costo' : ' ventas no tienen costo') +
         ': su ganancia no se cuenta (ganancia sin calcular).',
     })]) : null;
     const cifra = (t, v) => el('div', {}, [el('span', { textContent: t }), el('strong', { textContent: v })]);
+    const monto = el('strong', { className: 'hero-monto', textContent: cargado ? dinero(r.neto) : '—' });
+    if (cargado) contar(monto, clave, r.neto);
     return el('div', { className: 'hero' }, [
       el('span', { className: 'hero-etiqueta', textContent: ETIQUETA_PERIODO[p] }),
-      el('strong', { className: 'hero-monto', textContent: cargado ? dinero(r.neto) : '—' }),
+      monto,
       el('div', { className: 'hero-cifras' }, [
         cifra('Vendido', dinero(r.vendido)),
         cifra('Ganancia', dinero(r.ganancia)),
@@ -178,7 +229,7 @@
 
   const NOMBRE_TIPO = { ventas: 'la venta', compras: 'la compra', gastos: 'el gasto' };
 
-  function movimiento(x, borrable) {
+  function movimiento(x, borrable, i) {
     const d = describir(x);
     const hijos = [
       el('span', { className: 'mov-icono' }, [icono(d.icono)]),
@@ -191,7 +242,9 @@
       b.addEventListener('click', () => borrarRegistro(x, d));
       hijos.push(b);
     }
-    return el('li', { className: 'mov mov-' + x.tipo_registro }, hijos);
+    const li = el('li', { className: 'mov mov-' + x.tipo_registro }, hijos);
+    li.style.setProperty('--i', String(Math.min(i || 0, 8)));
+    return li;
   }
 
   function estado(iconoNombre, titulo, texto, accion) {
@@ -217,13 +270,13 @@
 
   function pintarInicio() {
     const hoy = L.hoyISO();
-    $('#hero-hoy').replaceChildren(hero(L.resumen(datos, 'hoy', hoy), 'hoy'));
+    $('#hero-hoy').replaceChildren(hero(L.resumen(datos, 'hoy', hoy), 'hoy', 'inicio'));
     const destino = $('#lista-hoy');
     const pendiente = estadoCarga();
     if (pendiente) return destino.replaceWith(conId(pendiente, 'lista-hoy'));
     const items = L.historial(datos).filter((x) => x.fecha === hoy);
     destino.replaceWith(conId(items.length
-      ? el('ul', { className: 'movs' }, items.map((x) => movimiento(x, false)))
+      ? el('ul', { className: 'movs' }, items.map((x, i) => movimiento(x, false, i)))
       : estado('lista', 'Todavía no anotaste nada hoy', 'Tocá “Venta” para anotar la primera.'), 'lista-hoy'));
   }
 
@@ -231,7 +284,8 @@
 
   function pintarResumen() {
     const r = L.resumen(datos, periodo, L.hoyISO());
-    $('#hero-periodo').replaceChildren(hero(r, periodo));
+    $('#hero-periodo').replaceChildren(hero(r, periodo, 'resumen'));
+    pintarGraficos();
     const fila = (t, v, clase) => el('div', { className: 'fila' + (clase ? ' ' + clase : '') },
       [el('span', { textContent: t }), el('strong', { textContent: v })]);
     const netoClase = r.neto < 0 ? 'negativo' : 'positivo';
@@ -253,6 +307,120 @@
       ]));
   }
 
+  // ---------- charts (plain DOM/CSS; user text only via textContent) ----------
+
+  const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+
+  function tarjetaGrafico(titulo, hijos) {
+    return el('div', { className: 'tarjeta tarjeta-grafico' },
+      [el('p', { className: 'tarjeta-titulo', textContent: titulo })].concat(hijos));
+  }
+
+  function vacioGrafico() {
+    return el('p', { className: 'vacio-grafico' }, [icono('grafico'), el('span', { textContent: 'Sin ventas en este período' })]);
+  }
+
+  function graficoVentas(serie, p) {
+    const titulo = p === 'todo' ? 'Ventas por mes' : 'Ventas por día';
+    const cantidad = serie.reduce((t, x) => t + x.cantidad, 0);
+    if (!cantidad) return tarjetaGrafico(titulo, [vacioGrafico()]);
+    const max = Math.max.apply(null, serie.map((x) => x.vendido));
+    const mejor = serie.reduce((a, x) => (x.vendido > a.vendido ? x : a), serie[0]);
+    const total = serie.reduce((t, x) => t + x.vendido, 0);
+    const pista = 'Tocá una barra para ver los montos.';
+    const detalle = el('div', { className: 'grafico-detalle', textContent: pista });
+    detalle.setAttribute('aria-live', 'polite');
+    const texto = (x) => x.titulo + ': ' + (x.cantidad
+      ? 'vendido ' + dinero(x.vendido) + ', ganancia ' + dinero(x.ganancia) + ' (' + plural(x.cantidad, 'venta', 'ventas') + ')'
+      : 'sin ventas');
+    const columnas = serie.map((x, i) => {
+      const b = el('button', { type: 'button', className: 'col' });
+      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-label', texto(x));
+      const barra = el('span', { className: 'col-barra' }, [el('span', { className: 'col-gan' })]);
+      barra.style.height = (x.vendido ? Math.max(3, x.vendido / max * 100) : 0) + '%';
+      barra.firstChild.style.height = (x.vendido && x.ganancia > 0 ? Math.min(100, x.ganancia / x.vendido * 100) : 0) + '%';
+      barra.style.setProperty('--d', Math.min(i * 18, 400) + 'ms');
+      const visible = p !== 'mes' || x.etiqueta === '1' || Number(x.etiqueta) % 5 === 0;
+      b.append(el('span', { className: 'col-area' }, [barra]), el('span', { className: 'col-et', textContent: visible ? x.etiqueta : '' }));
+      b.addEventListener('click', () => {
+        const activa = b.getAttribute('aria-pressed') === 'true';
+        columnas.forEach((o) => o.setAttribute('aria-pressed', 'false'));
+        if (activa) return detalle.replaceChildren(pista);
+        b.setAttribute('aria-pressed', 'true');
+        detalle.replaceChildren(el('strong', { textContent: x.titulo }), el('span', { textContent: x.cantidad
+          ? 'Vendido ' + dinero(x.vendido) + ' · Ganancia ' + dinero(x.ganancia) + ' · ' + plural(x.cantidad, 'venta', 'ventas')
+          : 'Sin ventas' }));
+      });
+      return b;
+    });
+    const resumenSr = el('p', { className: 'sr', textContent: titulo + '. Total vendido ' + dinero(total) + ' en ' +
+      plural(cantidad, 'venta', 'ventas') + '. Mayor venta: ' + mejor.titulo + ', ' + dinero(mejor.vendido) + '.' });
+    const grafico = el('div', { className: 'grafico grafico-' + p }, columnas);
+    grafico.setAttribute('role', 'group');
+    grafico.setAttribute('aria-label', titulo);
+    return tarjetaGrafico(titulo, [
+      resumenSr,
+      el('div', { className: 'leyenda' }, [
+        el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-vendido' }), 'Vendido']),
+        el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-ganancia' }), 'Ganancia']),
+        el('span', { className: 'leyenda-max', textContent: 'Máx. ' + dinero(max) }),
+      ]),
+      grafico, detalle,
+    ]);
+  }
+
+  function graficoTop(top) {
+    const titulo = 'Lo que más se vende';
+    if (!top.length) return tarjetaGrafico(titulo, [vacioGrafico()]);
+    const max = top[0].cantidad;
+    const filas = top.map((x, i) => {
+      const barra = el('span', { className: 'pista-barra' });
+      barra.style.width = (x.cantidad / max * 100) + '%';
+      barra.style.setProperty('--d', i * 80 + 'ms');
+      return el('li', { className: 'top-fila' }, [
+        el('div', { className: 'top-texto' }, [
+          el('strong', { textContent: x.prenda }),
+          el('span', { textContent: plural(x.cantidad, 'venta', 'ventas') + ' · ' + dinero(x.total) }),
+        ]),
+        el('span', { className: 'pista' }, [barra]),
+      ]);
+    });
+    return tarjetaGrafico(titulo, [el('ol', { className: 'top' }, filas)]);
+  }
+
+  const CLASE_PAGO = { Efectivo: 'pago-efectivo', Yape: 'pago-yape' };
+
+  function graficoPago(pago) {
+    const titulo = 'Cómo te pagan';
+    const total = pago.reduce((t, x) => t + x.monto, 0);
+    if (!pago.some((x) => x.cantidad)) return tarjetaGrafico(titulo, [vacioGrafico()]);
+    const clase = (x) => CLASE_PAGO[x.metodo] || 'pago-sin';
+    const barra = el('div', { className: 'pago-barra' }, pago.filter((x) => x.monto > 0).map((x) => {
+      const seg = el('span', { className: 'pago-seg ' + clase(x) });
+      seg.style.width = (x.monto / total * 100) + '%';
+      return seg;
+    }));
+    barra.setAttribute('aria-hidden', 'true');
+    const filas = pago.map((x) => el('li', { className: 'pago-fila' }, [
+      el('i', { className: 'punto ' + clase(x) }),
+      el('span', { className: 'pago-nombre' }, [el('strong', { textContent: x.metodo }),
+        el('small', { textContent: plural(x.cantidad, 'venta', 'ventas') + (total ? ' · ' + Math.round(x.monto / total * 100) + '%' : '') })]),
+      el('strong', { className: 'pago-monto', textContent: dinero(x.monto) }),
+    ]));
+    return tarjetaGrafico(titulo, [barra, el('ul', { className: 'pago-lista' }, filas)]);
+  }
+
+  function pintarGraficos() {
+    const destino = $('#graficos');
+    if (!cargado) return destino.replaceChildren();
+    const hoy = L.hoyISO();
+    destino.replaceChildren(
+      graficoVentas(L.serieVentas(datos, periodo, hoy), periodo),
+      graficoTop(L.topPrendas(datos, periodo, hoy)),
+      graficoPago(L.pagoVentas(datos, periodo, hoy, C.METODOS_PAGO)));
+  }
+
   const VACIO_FILTRO = { ventas: 'No hay ventas anotadas', compras: 'No hay compras anotadas', gastos: 'No hay gastos anotados' };
 
   function pintarHistorial() {
@@ -270,6 +438,7 @@
     const nodos = [];
     let fecha = null;
     let lista = null;
+    let n = 0;
     items.forEach((x) => {
       if (x.fecha !== fecha) {
         fecha = x.fecha;
@@ -279,7 +448,7 @@
         lista = el('ul', { className: 'movs' });
         nodos.push(lista);
       }
-      lista.append(movimiento(x, true));
+      lista.append(movimiento(x, true, n++));
     });
     destino.replaceChildren.apply(destino, nodos);
   }
@@ -458,8 +627,8 @@
       try {
         const r = await api({ accion: 'guardar', tipo: tipo, datos: valores() });
         datos[tipo].push(r.registro);
-        avisar(f.listo);
         ir('inicio');
+        exito(f.listo, lineasGuardado(tipo, r.registro));
       } catch (e) {
         avisar(e.message + ' No se guardó.', true); // keeps what she typed
         boton.disabled = false;
@@ -474,6 +643,8 @@
 
   function salir() {
     pin = '';
+    ultimoNeto = {};
+    cerrarExito();
     localStorage.removeItem('tienda_pin');
     $('#app').hidden = true;
     $('#pantalla-pin').hidden = false;
@@ -525,6 +696,8 @@
   $$('#filtros button').forEach((b) => b.addEventListener('click', () => elegirFiltro(b.dataset.filtro)));
   $('#actualizar').addEventListener('click', cargar);
   $('#salir').addEventListener('click', salir);
+  $('#exito').addEventListener('click', cerrarExito);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarExito(); });
 
   if (pin) entrar(); else salir();
 

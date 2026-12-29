@@ -83,7 +83,72 @@
     return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()];
   }
 
-  const Logica = { hoyISO, rango, resumen, historial, dinero, etiquetaFecha, fechaLarga };
+
+  const sumaGan = (lista) => redondear(lista.reduce((t, x) => t + (Number(x.ganancia) || 0), 0));
+  const sumaPrecio = (lista) => redondear(lista.reduce((t, x) => t + (Number(x.precio) || 0), 0));
+
+  function ventasDelPeriodo(datos, periodo, hoy) {
+    const r = rango(periodo, hoy);
+    return (datos.ventas || []).filter((x) => !r || (x.fecha >= r[0] && x.fecha <= r[1]));
+  }
+
+  // Bars for 'Ventas por día': hoy/semana = Mon–Sun of this week, mes = each day,
+  // todo = last 12 months (by month). Each point: vendido, ganancia (only sales with costo), cantidad.
+  function serieVentas(datos, periodo, hoy) {
+    const ventas = datos.ventas || [];
+    const puntos = [];
+    if (periodo === 'todo') {
+      const d = aFecha(hoy);
+      for (let i = 11; i >= 0; i--) {
+        const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+        puntos.push({ clave: iso(m).slice(0, 7), etiqueta: MESES[m.getUTCMonth()].slice(0, 3),
+          titulo: MESES[m.getUTCMonth()] + ' ' + m.getUTCFullYear() });
+      }
+    } else {
+      const [desde, hasta] = rango(periodo === 'mes' ? 'mes' : 'semana', hoy);
+      for (let d = aFecha(desde); iso(d) <= hasta; d.setUTCDate(d.getUTCDate() + 1)) {
+        const f = iso(d);
+        puntos.push({ clave: f, etiqueta: periodo === 'mes' ? String(d.getUTCDate()) : DIAS[d.getUTCDay()].slice(0, 3),
+          titulo: fechaLarga(f) });
+      }
+    }
+    const largo = periodo === 'todo' ? 7 : 10;
+    return puntos.map((p) => {
+      const lista = ventas.filter((x) => String(x.fecha).slice(0, largo) === p.clave);
+      return Object.assign(p, { vendido: sumaPrecio(lista), ganancia: sumaGan(lista), cantidad: lista.length });
+    });
+  }
+
+  // 'Lo que más se vende': top prendas by number of sales (ties: higher total), names merged ignoring case/spaces.
+  function topPrendas(datos, periodo, hoy, max) {
+    const grupos = new Map();
+    ventasDelPeriodo(datos, periodo, hoy).forEach((x) => {
+      const nombre = String(x.prenda || '').trim();
+      if (!nombre) return;
+      const clave = nombre.toLowerCase();
+      const g = grupos.get(clave) || { prenda: nombre, cantidad: 0, total: 0 };
+      g.cantidad += 1;
+      g.total = redondear(g.total + (Number(x.precio) || 0));
+      grupos.set(clave, g);
+    });
+    return Array.from(grupos.values())
+      .sort((a, b) => b.cantidad - a.cantidad || b.total - a.total || a.prenda.localeCompare(b.prenda))
+      .slice(0, max || 5);
+  }
+
+  // 'Cómo te pagan': one entry per method plus 'Sin indicar' (empty or unknown), always all present.
+  function pagoVentas(datos, periodo, hoy, metodos) {
+    const lista = (metodos || ['Efectivo', 'Yape']).concat(['Sin indicar']);
+    const filas = lista.map((m) => ({ metodo: m, cantidad: 0, monto: 0 }));
+    ventasDelPeriodo(datos, periodo, hoy).forEach((x) => {
+      const f = filas.find((y) => y.metodo === x.metodo_pago) || filas[filas.length - 1];
+      f.cantidad += 1;
+      f.monto = redondear(f.monto + (Number(x.precio) || 0));
+    });
+    return filas;
+  }
+
+  const Logica = { hoyISO, rango, resumen, historial, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);

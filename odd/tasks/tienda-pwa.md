@@ -14,6 +14,13 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - S7 Data: "Google Sheets escondido (recomendado)" — both users only use the web app; the sheet is storage/backup. "Ella y yo" see the data; protected by a PIN.
 - S8 Free deploy: "un sistema web simplisimo para poder desplegar sin coste porque los datos seran pocos". App on GitHub Pages, backend Apps Script.
 - S10 Professional UI: "el frontent mejorao que sea profecional , y que sea agradable el ux/ui".
+- S11 Visuals: "tambien apuedes aumentar graficos simples o algo que ayude visualmente o mas cosas ,ventanas emergentes, animaiones etc  que sea agradable". Parent design decisions (no chart library, plain SVG/CSS, no network):
+  - S11a Resumen: bar chart "Ventas por día" for the selected period (hoy and semana: the 7 days Mon–Sun of the current week; mes: each day of the month; todo: last 12 months by month). Bars = total vendido, with ganancia shown as an inner/overlay bar; tapping a bar shows its values.
+  - S11b Resumen: "Lo que más se vende" — top 5 prendas by number of sales in the period, horizontal bars with count and total.
+  - S11c Resumen: "Cómo te pagan" — Efectivo vs Yape vs Sin indicar split bar with amounts for ventas in the period.
+  - S11d Popups: after saving, an animated success popup (check mark) that states what was saved and, for a sale with cost, the ganancia; auto-closes ~1.8s or on tap. Delete keeps the existing confirm dialog, animated.
+  - S11e Animations: hero amount counts up when it changes; bars grow in; view changes fade/slide; form slides up; list items fade in; buttons press feedback. All disabled under prefers-reduced-motion.
+  - Pure aggregation lives in docs/logica.js with node tests; empty states when the period has no data.
 - S9 Profit rule: daily net = sum of sale profits − gastos; compras are not subtracted (inventory investment shown separately).
 
 ## Tasks
@@ -22,6 +29,7 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - T2 S1,S4,S5,S6,S9 — PWA `docs/` (moved from app/ for GitHub Pages) (forms, summary, history, manifest, service worker, icons) + logic tests — inline — commit: fbbb504
 - T3 S7,S8 — `LEEME.md` install/deploy guide — inline — commit: 6db027a
 - T1b verifier fixes (validation, plain-text cells, write lock) — inline — commit: aa9ee46 (native review approved, review-5b05d66ecc253606)
+- T5 S11 — charts, popups, animations in `docs/` — worker (context backstop) — commit: pending
 - T4 S10,S1-S6 — redesign `docs/` UI + Efectivo/Yape — inline — commit: ea400a5
 
 ## Log
@@ -34,3 +42,4 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - L6 verify: S1-S9 pass, no blockers; medium/low defects fixed in aa9ee46.
 - L7 (user): "el frontent mejorao que sea profecional , y que sea agradable el ux/ui"
 - L8 (user): "que metodo de pago sea efectivo  yape solo esos 2 opcionales"
+- L9 (user): "tambien apuedes aumentar graficos simples o algo que ayude visualmente o mas cosas ,ventanas emergentes, animaiones etc  que sea agradable"

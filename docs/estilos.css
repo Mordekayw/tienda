@@ -13,6 +13,7 @@
   --gasto: #c2410c; --gasto-suave: #fff4ed;
   --peligro: #dc2626; --peligro-suave: #fef2f2;
   --aviso: #92400e; --aviso-suave: #fffbeb;
+  --yape: #7c3aed;
   --radio: 16px;
   --radio-s: 12px;
   --sombra: 0 1px 2px rgba(24, 24, 27, .04), 0 2px 8px rgba(24, 24, 27, .05);
@@ -232,6 +233,97 @@ details.mas[open] summary::after { content: "−"; }
 .aviso.error svg { color: #fff; }
 body.en-form .aviso { bottom: calc(100px + env(safe-area-inset-bottom)); }
 @keyframes entrar { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ---------- charts ---------- */
+.tarjeta-grafico { padding-bottom: 16px; }
+.vacio-grafico { display: flex; align-items: center; gap: 10px; padding: 12px 0 4px; color: var(--texto-3); font-size: 15px; }
+.vacio-grafico svg { width: 24px; height: 24px; }
+.leyenda { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--texto-2); margin-top: 2px; }
+.leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-max { margin-left: auto; font-variant-numeric: tabular-nums; }
+.punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.punto-vendido { background: color-mix(in srgb, var(--venta) 28%, #fff); }
+.punto-ganancia { background: var(--venta); }
+
+.grafico { display: flex; gap: 4px; height: 190px; margin-top: 10px; border-top: 1px dashed var(--borde); }
+.grafico-mes { gap: 1px; }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; border-radius: 8px 8px 0 0; }
+.col-area { position: relative; flex: 1; width: 100%; border-bottom: 1px solid var(--borde); border-radius: 6px 6px 0 0; }
+.col-barra {
+  position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; width: 70%; max-width: 30px;
+  border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--venta) 28%, #fff); transform-origin: bottom;
+}
+.grafico-mes .col-barra { width: 80%; border-radius: 3px 3px 0 0; }
+.col-gan { position: absolute; left: 0; right: 0; bottom: 0; background: var(--venta); border-radius: 5px 5px 0 0; }
+.grafico-mes .col-gan { border-radius: 3px 3px 0 0; }
+.col-et { height: 22px; line-height: 22px; font-size: 11px; color: var(--texto-3); white-space: nowrap; font-weight: 500; }
+.grafico-todo .col-et { font-size: 10px; }
+.col[aria-pressed="true"] .col-area { background: var(--marca-suave); }
+.col[aria-pressed="true"] .col-et { color: var(--marca); font-weight: 700; }
+.grafico-detalle { margin-top: 10px; min-height: 58px; padding: 10px 12px; border-radius: var(--radio-s); background: var(--fondo); color: var(--texto-2); font-size: 14px; }
+.grafico-detalle strong { display: block; color: var(--texto); }
+
+.top { list-style: none; margin: 0; padding: 0; }
+.top-fila { padding: 12px 0; }
+.top-fila + .top-fila { border-top: 1px solid var(--borde); }
+.top-texto { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.top-texto strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.top-texto span { flex: none; font-size: 14px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.pista { display: block; height: 8px; margin-top: 8px; border-radius: 999px; background: #f0f0f3; overflow: hidden; }
+.pista-barra { display: block; height: 100%; border-radius: 999px; background: var(--marca); transform-origin: left; }
+
+.pago-barra { display: flex; gap: 2px; height: 16px; margin: 12px 0 4px; border-radius: 999px; overflow: hidden; }
+.pago-seg { display: block; height: 100%; min-width: 6px; transform-origin: left; }
+.pago-efectivo { background: var(--venta); }
+.pago-yape { background: var(--yape); }
+.pago-sin { background: #c4c4cc; }
+.pago-lista { list-style: none; margin: 0; padding: 0; }
+.pago-fila { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.pago-fila + .pago-fila { border-top: 1px solid var(--borde); }
+.pago-nombre { flex: 1; min-width: 0; }
+.pago-nombre strong { display: block; font-weight: 600; }
+.pago-nombre small { color: var(--texto-2); font-size: 13px; }
+.pago-monto { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* ---------- success popup ---------- */
+.exito { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: rgba(24, 24, 27, .45); cursor: pointer; }
+.exito-tarjeta { width: min(320px, 100%); padding: 28px 24px 24px; border-radius: 24px; background: var(--superficie); text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); }
+.exito-icono { width: 76px; height: 76px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--venta-suave); color: var(--venta); }
+.exito-icono svg { width: 52px; height: 52px; stroke-width: 2.2; }
+.exito-tarjeta h2 { font-size: 21px; margin-top: 16px; }
+.exito-tarjeta p { margin-top: 6px; color: var(--texto-2); overflow-wrap: anywhere; }
+.exito-tarjeta .exito-ganancia { width: max-content; max-width: 100%; margin: 14px auto 0; padding: 6px 16px; border-radius: 999px; background: var(--venta-suave); color: var(--venta); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.exito-tarjeta .exito-ganancia.perdida { background: var(--peligro-suave); color: var(--peligro); }
+
+/* ---------- motion (everything here is switched off by prefers-reduced-motion below) ---------- */
+@keyframes velo { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(.85) translateY(8px); } }
+@keyframes subir { from { opacity: 0; transform: translateY(24px); } }
+@keyframes vista { from { opacity: 0; transform: translateY(10px); } }
+@keyframes aparecer { from { opacity: 0; transform: translateY(6px); } }
+@keyframes crecerY { from { transform: scaleY(0); } }
+@keyframes crecerX { from { transform: scaleX(0); } }
+@keyframes trazo { to { stroke-dashoffset: 0; } }
+
+.vista { animation: vista .28s ease-out; }
+.vista-form { animation: subir .32s cubic-bezier(.2, .8, .2, 1); }
+.mov { animation: aparecer .3s ease-out calc(var(--i, 0) * 35ms) backwards; }
+.col-barra { animation: crecerY .6s cubic-bezier(.2, .8, .2, 1) var(--d, 0ms) backwards; }
+.pista-barra { animation: crecerX .6s cubic-bezier(.2, .8, .2, 1) var(--d, 0ms) backwards; }
+.pago-seg { animation: crecerX .7s cubic-bezier(.2, .8, .2, 1) backwards; }
+.exito { animation: velo .2s ease-out; }
+.exito-tarjeta { animation: pop .32s cubic-bezier(.2, .9, .3, 1.2); }
+.dialogo[open] { animation: pop .24s cubic-bezier(.2, .9, .3, 1.2); }
+.dialogo[open]::backdrop { animation: velo .2s ease-out; }
+/* the check is drawn only when motion is allowed; otherwise it is simply there */
+@media (prefers-reduced-motion: no-preference) {
+  .exito-circulo, .exito-check { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .exito-circulo { animation: trazo .5s ease-out .1s forwards; }
+  .exito-check { animation: trazo .35s ease-out .5s forwards; }
+}
+/* press feedback */
+.btn-icono, .opciones button, .segmentado button, .chips-filtro button, .nav button, .btn-link, .mov-borrar, .col { transition: transform .1s, background .15s, color .15s; }
+.btn-icono:active, .opciones button:active, .segmentado button:active, .chips-filtro button:active, .nav button:active, .btn-link:active, .mov-borrar:active { transform: scale(.94); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
