@@ -450,3 +450,133 @@ body.en-form .aviso { bottom: calc(104px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================================
+   Depth layer: same palette, richer surfaces (gradients, tinted shadows,
+   decorative shapes). Overrides the flat look of the rules above.
+   ========================================================================== */
+:root {
+  --sombra: 0 1px 1px rgba(120, 70, 40, .04), 0 6px 16px -4px rgba(120, 70, 40, .12), 0 18px 36px -18px rgba(120, 70, 40, .18);
+  --brillo: inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+/* warm background with soft light spots */
+body {
+  background:
+    radial-gradient(900px 420px at 110% -10%, rgba(240, 112, 90, .16), transparent 60%),
+    radial-gradient(700px 380px at -20% 30%, rgba(242, 162, 58, .12), transparent 60%),
+    radial-gradient(800px 500px at 50% 110%, rgba(46, 158, 107, .08), transparent 60%),
+    var(--fondo);
+  background-attachment: fixed;
+}
+
+/* section titles get a small coral accent */
+.seccion-titulo { display: flex; align-items: center; gap: 10px; }
+.seccion-titulo::before {
+  content: ""; width: 6px; height: 22px; border-radius: 6px; flex: none;
+  background: linear-gradient(180deg, #f9a28f, var(--marca));
+}
+
+/* ---------- hero: layered coral with decorative rings ---------- */
+.hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .45), transparent 55%),
+    linear-gradient(140deg, #ffb199 0%, #f58a76 30%, var(--marca) 62%, #e4553d 100%);
+  box-shadow: 0 22px 40px -20px rgba(228, 85, 61, .75), 0 6px 14px -6px rgba(228, 85, 61, .35), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+.hero::before, .hero::after {
+  content: ""; position: absolute; z-index: -1; border-radius: 50%; pointer-events: none;
+}
+.hero::before {
+  width: 220px; height: 220px; right: -70px; top: -90px;
+  background: radial-gradient(circle, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 70%);
+}
+.hero::after {
+  width: 180px; height: 180px; right: 30px; bottom: -110px;
+  border: 26px solid rgba(255, 255, 255, .16);
+}
+.hero-cifras { border-top: 0; padding-top: 4px; gap: 8px; }
+.hero-cifras > div {
+  padding: 10px 10px 9px; border-radius: 14px;
+  background: rgba(255, 255, 255, .32); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55);
+  backdrop-filter: blur(6px);
+}
+.hero-nota { background: rgba(255, 255, 255, .42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); }
+
+/* ---------- big action tiles: tinted, glowing icons ---------- */
+.accion {
+  position: relative; overflow: hidden; border: 1px solid rgba(255, 255, 255, .8); border-top-width: 1px;
+  box-shadow: var(--sombra), var(--brillo);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.accion::after {
+  content: ""; position: absolute; inset: auto -30% -55% auto; width: 120px; height: 120px; border-radius: 50%;
+  opacity: .18; pointer-events: none;
+}
+.accion:hover { transform: translateY(-2px); }
+.accion:active { transform: translateY(0) scale(.97); }
+.accion-icono { width: 58px; height: 58px; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45); }
+.accion-icono svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .18)); }
+
+.accion-venta { background: linear-gradient(170deg, #ffffff 0%, var(--venta-suave) 100%); }
+.accion-venta .accion-icono { background: linear-gradient(145deg, #5cc792, var(--venta)); box-shadow: 0 8px 16px -6px rgba(46, 158, 107, .7), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.accion-venta::after { background: var(--venta); }
+.accion-venta strong { color: var(--venta-texto); }
+
+.accion-compra { background: linear-gradient(170deg, #ffffff 0%, var(--compra-suave) 100%); }
+.accion-compra .accion-icono { background: linear-gradient(145deg, #7fb2ec, var(--compra)); box-shadow: 0 8px 16px -6px rgba(74, 143, 217, .7), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.accion-compra::after { background: var(--compra); }
+.accion-compra strong { color: var(--compra-texto); }
+
+.accion-gasto { background: linear-gradient(170deg, #ffffff 0%, var(--gasto-suave) 100%); }
+.accion-gasto .accion-icono { background: linear-gradient(145deg, #f8c171, var(--gasto)); box-shadow: 0 8px 16px -6px rgba(242, 162, 58, .75), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.accion-gasto::after { background: var(--gasto); }
+.accion-gasto strong { color: var(--gasto-texto); }
+
+/* ---------- cards and lists: soft depth ---------- */
+.tarjeta, .movs, .producto, .estado {
+  border: 1px solid rgba(239, 224, 210, .7);
+  background: linear-gradient(180deg, #ffffff 0%, #fffcf8 100%);
+  box-shadow: var(--sombra), var(--brillo);
+}
+.producto { transition: transform .15s ease, box-shadow .15s ease; }
+.producto:hover { transform: translateY(-2px); }
+
+.mov-icono { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 4px 10px -6px rgba(120, 70, 40, .35); }
+.mov-ventas .mov-icono { background: linear-gradient(145deg, #eefaf3, var(--venta-suave)); }
+.mov-compras .mov-icono { background: linear-gradient(145deg, #f0f6fe, var(--compra-suave)); }
+.mov-gastos .mov-icono { background: linear-gradient(145deg, #fff6e8, var(--gasto-suave)); }
+
+/* alerts: colored accent stripe + gentle gradient */
+.alerta { position: relative; overflow: hidden; border-width: 1px; padding-left: 20px; box-shadow: var(--sombra); }
+.alerta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
+.alerta-poco { background: linear-gradient(100deg, var(--gasto-suave), #fffaf2); }
+.alerta-poco::before { background: linear-gradient(180deg, #f8c171, var(--gasto)); }
+.alerta-agotado { background: linear-gradient(100deg, var(--peligro-suave), #fff7f7); }
+.alerta-agotado::before { background: linear-gradient(180deg, #ee8080, var(--peligro)); }
+
+/* main buttons: glossy coral */
+.btn-primario {
+  background: linear-gradient(160deg, #f8937e 0%, var(--marca) 55%, #e65d45 100%);
+  box-shadow: 0 10px 20px -10px rgba(228, 85, 61, .8), inset 0 1px 0 rgba(255, 255, 255, .4);
+}
+
+/* header refresh and bottom nav: frosted */
+.btn-icono { box-shadow: var(--sombra), var(--brillo); }
+.nav {
+  background: rgba(255, 250, 244, .82); backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 -8px 24px -12px rgba(120, 70, 40, .25); border-top: 1px solid rgba(239, 224, 210, .7);
+}
+.nav button[aria-current="page"] svg {
+  background: linear-gradient(145deg, #ffe3da, var(--marca-suave));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 4px 10px -6px rgba(240, 112, 90, .6);
+}
+
+/* hero shine sweeps once when the page opens */
+@media (prefers-reduced-motion: no-preference) {
+  .hero { background-size: 100% 100%; }
+  .hero .hero-monto { text-shadow: 0 1px 0 rgba(255, 255, 255, .35); }
+  .hero::before { animation: flotar 9s ease-in-out infinite alternate; }
+  @keyframes flotar { to { transform: translate(-30px, 24px) scale(1.12); } }
+}
