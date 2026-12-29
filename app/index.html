@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c2185b">
+  <title>Mi Tienda</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icono-192.png">
+  <link rel="apple-touch-icon" href="icons/icono-192.png">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header><h1 id="titulo">Mi Tienda</h1></header>
+
+  <section id="pantalla-pin" class="vista" hidden>
+    <form id="form-pin" class="tarjeta">
+      <label for="pin">Escribí el PIN</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+      <button type="submit" class="btn-principal">Entrar</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <section id="vista-inicio" class="vista">
+      <div class="botones-grandes">
+        <button class="btn-grande venta" data-form="ventas">🛍️ Vendí</button>
+        <button class="btn-grande compra" data-form="compras">📦 Compré</button>
+        <button class="btn-grande gasto" data-form="gastos">🚌 Gasté</button>
+      </div>
+      <h2>Hoy</h2>
+      <div id="resumen-hoy" class="tarjeta"></div>
+    </section>
+
+    <section id="vista-form" class="vista" hidden>
+      <h2 id="form-titulo"></h2>
+      <form id="form-registro" class="tarjeta"></form>
+      <button type="button" class="btn-secundario" data-ir="inicio">Cancelar</button>
+    </section>
+
+    <section id="vista-resumen" class="vista" hidden>
+      <div class="pestanas" id="pestanas">
+        <button data-periodo="hoy" class="activa">Hoy</button>
+        <button data-periodo="semana">Semana</button>
+        <button data-periodo="mes">Mes</button>
+        <button data-periodo="todo">Todo</button>
+      </div>
+      <div id="resumen-periodo" class="tarjeta"></div>
+      <button type="button" class="btn-secundario" id="salir">Cerrar sesión</button>
+    </section>
+
+    <section id="vista-historial" class="vista" hidden>
+      <ul id="lista" class="lista"></ul>
+    </section>
+
+    <nav class="nav">
+      <button data-ir="inicio" class="activa">🏠<span>Inicio</span></button>
+      <button data-ir="resumen">📊<span>Resumen</span></button>
+      <button data-ir="historial">📋<span>Historial</span></button>
+    </nav>
+  </main>
+
+  <div id="aviso" class="aviso" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="logica.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

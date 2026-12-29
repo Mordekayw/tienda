@@ -1,0 +1,52 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: system-ui, sans-serif; font-size: 18px;
+  background: #fdf2f6; color: #222; padding-bottom: 90px;
+}
+header { background: #c2185b; color: #fff; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); }
+h1 { margin: 0; font-size: 22px; }
+h2 { font-size: 20px; margin: 20px 4px 8px; }
+.vista { padding: 12px; max-width: 560px; margin: 0 auto; }
+.tarjeta { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+
+.botones-grandes { display: grid; gap: 12px; }
+.btn-grande { border: 0; border-radius: 16px; padding: 26px; font-size: 26px; font-weight: 700; color: #fff; }
+.venta { background: #2e7d32; } .compra { background: #1565c0; } .gasto { background: #ef6c00; }
+
+label { display: block; font-weight: 600; margin: 14px 0 6px; }
+input, select { width: 100%; font-size: 20px; padding: 12px; border: 2px solid #ddd; border-radius: 10px; background: #fff; }
+input:focus, select:focus { outline: none; border-color: #c2185b; }
+details { margin-top: 16px; } summary { font-weight: 600; color: #c2185b; padding: 6px 0; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.chips button { border: 2px solid #c2185b; background: #fff; color: #c2185b; border-radius: 20px; padding: 8px 16px; font-size: 17px; }
+.calculo { margin-top: 14px; font-size: 20px; font-weight: 700; color: #2e7d32; min-height: 24px; }
+.btn-principal { width: 100%; margin-top: 18px; padding: 16px; font-size: 22px; font-weight: 700; border: 0; border-radius: 12px; background: #c2185b; color: #fff; }
+.btn-principal:disabled { opacity: .6; }
+.btn-secundario { width: 100%; margin-top: 12px; padding: 14px; font-size: 18px; border: 0; border-radius: 12px; background: #eee; }
+
+.fila { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+.fila:last-child { border-bottom: 0; }
+.fila.total { font-size: 22px; font-weight: 800; color: #2e7d32; }
+.fila.total.negativo { color: #c62828; }
+.nota { font-size: 15px; color: #8d6e00; background: #fff8e1; border-radius: 8px; padding: 8px; margin-top: 8px; }
+.aparte { font-size: 16px; color: #555; margin-top: 10px; }
+
+.pestanas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.pestanas button { padding: 12px 0; font-size: 16px; border: 0; border-radius: 10px; background: #fff; }
+.pestanas button.activa { background: #c2185b; color: #fff; }
+
+.lista { list-style: none; padding: 0; margin: 0; }
+.lista li { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+.lista .texto { flex: 1; } .lista small { color: #777; display: block; }
+.lista .borrar { border: 0; background: #ffebee; color: #c62828; border-radius: 10px; padding: 10px 12px; font-size: 16px; }
+.vacio { text-align: center; color: #777; }
+
+.nav { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, 1fr);
+  background: #fff; border-top: 1px solid #eee; padding-bottom: env(safe-area-inset-bottom); }
+.nav button { border: 0; background: none; padding: 10px 0; font-size: 22px; color: #777; }
+.nav button span { display: block; font-size: 13px; }
+.nav button.activa { color: #c2185b; font-weight: 700; }
+
+.aviso { position: fixed; left: 12px; right: 12px; bottom: 90px; padding: 16px; border-radius: 12px;
+  background: #2e7d32; color: #fff; font-size: 18px; text-align: center; }
+.aviso.error { background: #c62828; }
