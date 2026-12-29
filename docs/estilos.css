@@ -144,18 +144,6 @@ svg.ico { width: 24px; height: 24px; flex: none; }
 .accion-gasto { border-top-color: var(--gasto); }
 .accion-gasto .accion-icono { background: var(--gasto-suave); color: var(--gasto-texto); }
 
-.alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.alerta {
-  width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left;
-  border: 2px solid; border-radius: var(--radio-s); background: var(--superficie);
-}
-.alerta svg { width: 26px; height: 26px; }
-.alerta-texto { flex: 1; min-width: 0; }
-.alerta-texto strong { display: block; font-weight: 800; overflow-wrap: anywhere; }
-.alerta-texto small { font-size: 15px; font-weight: 700; }
-.alerta-poco { border-color: var(--gasto); background: var(--gasto-suave); color: var(--gasto-texto); }
-.alerta-agotado { border-color: var(--peligro); background: var(--peligro-suave); color: var(--peligro-texto); }
-.alerta-poco .alerta-texto strong, .alerta-agotado .alerta-texto strong { color: var(--texto); }
 
 /* ---------- movement list ---------- */
 .movs { list-style: none; margin: 0; padding: 0; background: var(--superficie); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; }
@@ -610,13 +598,6 @@ body {
 .mov-compras .mov-icono { background: linear-gradient(145deg, #f0f6fe, var(--compra-suave)); }
 .mov-gastos .mov-icono { background: linear-gradient(145deg, #fff6e8, var(--gasto-suave)); }
 
-/* alerts: colored accent stripe + gentle gradient */
-.alerta { position: relative; overflow: hidden; border-width: 1px; padding-left: 20px; box-shadow: var(--sombra); }
-.alerta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; }
-.alerta-poco { background: linear-gradient(100deg, var(--gasto-suave), #fffaf2); }
-.alerta-poco::before { background: linear-gradient(180deg, #f8c171, var(--gasto)); }
-.alerta-agotado { background: linear-gradient(100deg, var(--peligro-suave), #fff7f7); }
-.alerta-agotado::before { background: linear-gradient(180deg, #ee8080, var(--peligro)); }
 
 /* main buttons: glossy coral */
 .btn-primario {

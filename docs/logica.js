@@ -162,12 +162,10 @@
     return t ? t.costo : null;
   }
 
-  function alertasStock(datos) {
-    const alertas = [];
-    inventario(datos).forEach((p) => p.tallas.forEach((t) => {
-      if (t.estado !== 'ok') alertas.push({ clave: p.clave, nombre: p.nombre, talla: t.talla, stock: t.stock, estado: t.estado });
-    }));
-    return alertas.sort((a, b) => a.stock - b.stock);
+  // Products with units left, each showing only its sizes in stock.
+  function disponibles(datos) {
+    return inventario(datos).filter((p) => p.stock > 0)
+      .map((p) => Object.assign({}, p, { tallas: p.tallas.filter((t) => t.stock > 0) }));
   }
 
   function dinero(n, moneda) {
@@ -289,7 +287,7 @@
     };
   }
 
-  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, alertasStock, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas, capital };
+  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, disponibles, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas, capital };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);

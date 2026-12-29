@@ -257,12 +257,14 @@ test('costoDe: weighted average cost of product+talla, or null', () => {
   assert.equal(L.costoDe(raro, 'P', '8'), 10.67); // (10 + 22) / 3 rounded to 2 decimals
 });
 
-test('alertasStock: poco and agotado, lowest stock first', () => {
-  assert.deepEqual(L.alertasStock(stock), [
-    { clave: 'casaca', nombre: 'Casaca', talla: 'M', stock: 0, estado: 'agotado' },
-    { clave: 'pantalón', nombre: 'pantalón', talla: '14', stock: 2, estado: 'poco' },
-  ]);
-  assert.deepEqual(L.alertasStock({}), []);
+test('disponibles: only products and sizes with units left', () => {
+  const todos = L.inventario(stock);
+  const d = L.disponibles(stock);
+  assert.ok(todos.some((p) => p.stock <= 0)); // fixture has a sold-out product
+  assert.ok(d.every((p) => p.stock > 0 && p.tallas.length && p.tallas.every((t) => t.stock > 0)));
+  assert.deepEqual(d.map((p) => p.clave), todos.filter((p) => p.stock > 0).map((p) => p.clave));
+  assert.equal(d.some((p) => p.clave === 'casaca'), false);
+  assert.deepEqual(L.disponibles({}), []);
 });
 
 test('historial: purchase rows sharing a grupo merge into one entry', () => {

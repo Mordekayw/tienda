@@ -315,7 +315,6 @@
     const hoy = L.hoyISO();
     $('#saludo-texto').textContent = saludo();
     $('#hero-hoy').replaceChildren(hero(L.resumen(datos, 'hoy', hoy), 'hoy', 'inicio'));
-    pintarAlertas();
     const destino = $('#lista-hoy');
     const pendiente = estadoCarga();
     if (pendiente) return destino.replaceWith(conId(pendiente, 'lista-hoy'));
@@ -326,33 +325,6 @@
   }
 
   function conId(nodo, id) { nodo.id = id; return nodo; }
-
-  // Low-stock alerts (poco / agotado); tapping one opens that product's sheet.
-  function pintarAlertas() {
-    const destino = $('#alertas');
-    const alertas = cargado ? L.alertasStock(datos) : [];
-    destino.hidden = !alertas.length;
-    if (!alertas.length) return destino.replaceChildren();
-    const MAX = 5;
-    const items = alertas.slice(0, MAX).map((a) => {
-      const b = el('button', { type: 'button', className: 'alerta alerta-' + a.estado }, [
-        icono('alerta'),
-        el('span', { className: 'alerta-texto' }, [
-          el('strong', { textContent: a.nombre }),
-          el('small', { textContent: 'Talla ' + a.talla + ' · ' + (a.stock <= 0 ? 'agotada' : 'quedan ' + a.stock) }),
-        ]),
-      ]);
-      b.addEventListener('click', () => abrirFicha(a.clave));
-      return el('li', {}, [b]);
-    });
-    let mas = null;
-    if (alertas.length > MAX) {
-      mas = el('button', { type: 'button', className: 'btn-link', textContent: 'Ver todos los productos' });
-      mas.addEventListener('click', () => ir('productos'));
-    }
-    destino.replaceChildren(el('h2', { className: 'seccion-titulo', textContent: 'Se está acabando' }),
-      el('ul', { className: 'alertas' }, items), mas);
-  }
 
   function pintarProductos() {
     const destino = $('#lista-productos');
@@ -365,8 +337,12 @@
       return destino.replaceChildren(estado('prenda', 'Todavía no tenés productos',
         'Anotá una compra y acá vas a ver cuántas unidades te quedan de cada talla.', b));
     }
+    const conUnidades = L.disponibles(datos); // sold-out products and sizes stay hidden
+    if (!conUnidades.length) {
+      return destino.replaceChildren(estado('prenda', 'No te quedan unidades', 'Cuando anotes una compra, sus productos van a aparecer acá.'));
+    }
     const q = L.claveProducto($('#buscar-producto').value);
-    const lista = todos.filter((p) => !q || p.clave.indexOf(q) !== -1);
+    const lista = conUnidades.filter((p) => !q || p.clave.indexOf(q) !== -1);
     if (!lista.length) return destino.replaceChildren(estado('buscar', 'No encontré ese producto', 'Probá con otro nombre.'));
     destino.replaceChildren(el('ul', { className: 'productos' }, lista.map((p, i) => {
       const b = el('button', { type: 'button', className: 'producto' }, [
