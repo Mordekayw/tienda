@@ -17,9 +17,9 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 
 ## Tasks
 
-- T1 S2,S3,S5,S7,S9 — backend `backend/Code.gs` (save/list/delete, PIN, validation) + tests — inline — commit: pending
-- T2 S1,S4,S5,S6,S9 — PWA `app/` (forms, summary, history, manifest, service worker, icons) + logic tests — inline — commit: pending
-- T3 S7,S8 — `LEEME.md` install/deploy guide — inline — commit: pending
+- T1 S2,S3,S5,S7,S9 — backend `backend/Code.gs` (save/list/delete, PIN, validation) + tests — inline — commit: 9ca65d1
+- T2 S1,S4,S5,S6,S9 — PWA `docs/` (moved from app/ for GitHub Pages) (forms, summary, history, manifest, service worker, icons) + logic tests — inline — commit: fbbb504
+- T3 S7,S8 — `LEEME.md` install/deploy guide — inline — commit: (this commit)
 
 ## Log
 

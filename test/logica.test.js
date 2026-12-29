@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const L = require('../app/logica.js');
+const L = require('../docs/logica.js');
 
 const datos = {
   ventas: [
