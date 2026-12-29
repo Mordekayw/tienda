@@ -6,10 +6,11 @@
 
 const COLUMNAS = {
   ventas: ['id', 'fecha', 'prenda', 'tipo', 'talla', 'costo', 'precio', 'ganancia', 'metodo_pago', 'creado'],
-  compras: ['id', 'fecha', 'prenda', 'talla', 'cantidad', 'total', 'costo_unitario', 'creado'],
+  compras: ['id', 'grupo', 'fecha', 'prenda', 'linea', 'talla', 'cantidad', 'costo_unitario', 'total', 'creado'],
   gastos: ['id', 'fecha', 'concepto', 'monto', 'metodo_pago', 'creado'],
 };
 const NOMBRE_HOJA = { ventas: 'Ventas', compras: 'Compras', gastos: 'Gastos' };
+const MAX_TALLAS = 30;
 const MAX_FALLOS = 10;
 const BLOQUEO_SEGUNDOS = 600;
 
@@ -30,7 +31,12 @@ function procesar(p) {
     case 'verificar': return { ok: true };
     case 'listar': return { ok: true, datos: listarTodo() };
     case 'guardar': return conBloqueo(function () {
-      return { ok: true, registro: guardar(validarTipo(p.tipo), p.datos || {}) };
+      const tipo = validarTipo(p.tipo);
+      if (tipo === 'compras') {
+        const compra = guardarCompra(p.datos || {});
+        return { ok: true, grupo: compra.grupo, registros: compra.registros };
+      }
+      return { ok: true, registro: guardar(tipo, p.datos || {}) };
     });
     case 'borrar': return conBloqueo(function () {
       borrar(validarTipo(p.tipo), String(p.id || ''));
@@ -116,18 +122,41 @@ function construir(tipo, d) {
       metodo_pago: texto(d, 'metodo_pago', false, 30),
     };
   }
-  if (tipo === 'compras') {
-    const cantidad = numero(d, 'cantidad', { entero: true });
-    const total = numero(d, 'total');
-    return {
-      fecha: fecha(d), prenda: texto(d, 'prenda', true), talla: texto(d, 'talla', false, 15),
-      cantidad: cantidad, total: total, costo_unitario: Math.round((total / cantidad) * 100) / 100,
-    };
-  }
   return {
     fecha: fecha(d), concepto: texto(d, 'concepto', true), monto: numero(d, 'monto'),
     metodo_pago: texto(d, 'metodo_pago', false, 30),
   };
+}
+
+// One purchase = one row per talla, all sharing the same fecha, prenda, linea and costo_unitario.
+function construirCompra(d) {
+  const f = fecha(d);
+  const prenda = texto(d, 'prenda', true);
+  if (d.linea !== 'nino' && d.linea !== 'adulto') throw new Error('Línea inválida');
+  if (!Array.isArray(d.tallas) || d.tallas.length < 1) throw new Error('Falta: tallas');
+  if (d.tallas.length > MAX_TALLAS) throw new Error('Máximo ' + MAX_TALLAS + ' tallas');
+  const vistas = {};
+  const tallas = d.tallas.map(function (t) {
+    const item = t && typeof t === 'object' ? t : {};
+    const talla = texto(item, 'talla', true, 16);
+    if (talla.length > 15) throw new Error('talla debe tener hasta 15 caracteres');
+    const clave = talla.toLowerCase();
+    if (vistas[clave]) throw new Error('Talla repetida: ' + talla);
+    vistas[clave] = true;
+    return { talla: talla, cantidad: numero(item, 'cantidad', { entero: true }) };
+  });
+  const unitario = numero(d, 'precio_unitario', { opcional: true });
+  const total = numero(d, 'total', { opcional: true });
+  if (unitario == null && total == null) throw new Error('Falta: precio_unitario o total');
+  if (unitario != null && total != null) throw new Error('Indicá solo uno: precio_unitario o total');
+  const piezas = tallas.reduce(function (suma, t) { return suma + t.cantidad; }, 0);
+  const costo = unitario != null ? unitario : Math.round((total / piezas) * 100) / 100;
+  return tallas.map(function (t) {
+    return {
+      fecha: f, prenda: prenda, linea: d.linea, talla: t.talla, cantidad: t.cantidad,
+      costo_unitario: costo, total: Math.round(costo * t.cantidad * 100) / 100,
+    };
+  });
 }
 
 // A leading apostrophe makes Sheets keep text as typed: "=IMPORTXML(...)" is not run as a
@@ -149,12 +178,28 @@ function hoja(tipo) {
   return h;
 }
 
+function escribir(tipo, registro) {
+  hoja(tipo).appendRow(COLUMNAS[tipo].map(function (c) { return celda(registro[c]); }));
+}
+
 function guardar(tipo, datos) {
   const registro = construir(tipo, datos);
   registro.id = Utilities.getUuid();
   registro.creado = new Date().toISOString();
-  hoja(tipo).appendRow(COLUMNAS[tipo].map(function (c) { return celda(registro[c]); }));
+  escribir(tipo, registro);
   return registro;
+}
+
+// Validates everything first, so a rejected purchase writes nothing.
+function guardarCompra(datos) {
+  const filas = construirCompra(datos);
+  const grupo = Utilities.getUuid();
+  const creado = new Date().toISOString();
+  const registros = filas.map(function (fila) {
+    return Object.assign({ id: Utilities.getUuid(), grupo: grupo }, fila, { creado: creado });
+  });
+  registros.forEach(function (r) { escribir('compras', r); });
+  return { grupo: grupo, registros: registros };
 }
 
 function listarTodo() {
@@ -175,14 +220,19 @@ function listarTodo() {
   return datos;
 }
 
+// Compras are deleted by grupo (all rows of the purchase); other types by id.
 function borrar(tipo, id) {
   const h = hoja(tipo);
   const filas = h.getDataRange().getValues();
-  for (let i = 1; i < filas.length; i++) {
-    if (String(filas[i][0]) === id) {
+  const col = tipo === 'compras' ? COLUMNAS.compras.indexOf('grupo') : 0;
+  let encontrado = false;
+  if (id) {
+    for (let i = filas.length - 1; i >= 1; i--) {
+      if (String(filas[i][col]) !== id) continue;
       h.deleteRow(i + 1);
-      return;
+      encontrado = true;
+      if (tipo !== 'compras') return;
     }
   }
-  throw new Error('No se encontró el registro');
+  if (!encontrado) throw new Error('No se encontró el registro');
 }

@@ -152,3 +152,150 @@ test('payment split: Efectivo, Yape and Sin indicar for the period, amounts and 
   assert.deepEqual(todo[2], { metodo: 'Sin indicar', cantidad: 4, monto: 80 + 50 + 20 + 99 });
   assert.deepEqual(L.pagoVentas({}, 'hoy', HOY, ['Efectivo', 'Yape']).map((x) => x.monto), [0, 0, 0]);
 });
+
+// ---------- S12/S15/S16/S17: stock and product history (contract C2) ----------
+
+const fila = (grupo, fecha, prenda, linea, talla, cantidad, costo, creado) => ({
+  id: grupo + talla, grupo, fecha, prenda, linea, talla, cantidad,
+  costo_unitario: costo, total: Math.round(costo * cantidad * 100) / 100, creado,
+});
+const stock = {
+  compras: [
+    fila('g1', '2025-03-01', 'Pantalón', 'nino', '14', 3, 10, '2025-03-01T08:00:00Z'),
+    fila('g1', '2025-03-01', 'Pantalón', 'nino', '12', 4, 10, '2025-03-01T08:00:00Z'),
+    fila('g1', '2025-03-01', 'Pantalón', 'nino', '13', 5, 10, '2025-03-01T08:00:00Z'),
+    fila('g2', '2025-03-05', 'pantalón', 'nino', '14', 1, 20, '2025-03-05T08:00:00Z'),
+    fila('g3', '2025-03-02', 'Casaca', 'adulto', 'M', 2, 50, '2025-03-02T08:00:00Z'),
+  ],
+  ventas: [
+    { id: 's1', fecha: '2025-03-06', prenda: 'PANTALÓN', talla: '14', precio: 30, costo: 12.5, ganancia: 17.5, creado: '2025-03-06T10:00:00Z' },
+    { id: 's2', fecha: '2025-03-06', prenda: 'pantalón', talla: '14', precio: 28, costo: null, ganancia: null, creado: '2025-03-06T11:00:00Z' },
+    { id: 's3', fecha: '2025-03-06', prenda: 'Pantalón', talla: '13', precio: 25, costo: 10, ganancia: 15, creado: '2025-03-06T12:00:00Z' },
+    { id: 's4', fecha: '2025-03-07', prenda: 'Casaca', talla: 'm', precio: 90, costo: 50, ganancia: 40, creado: '2025-03-07T10:00:00Z' },
+    { id: 's5', fecha: '2025-03-07', prenda: 'Casaca', talla: 'M', precio: 90, costo: 50, ganancia: 40, creado: '2025-03-07T11:00:00Z' },
+    { id: 's6', fecha: '2025-03-07', prenda: 'Pantalón', talla: '16', precio: 40, costo: null, ganancia: null, creado: '2025-03-07T12:00:00Z' },
+    { id: 's7', fecha: '2025-03-07', prenda: 'Bufanda', talla: '', precio: 15, costo: null, ganancia: null, creado: '2025-03-07T13:00:00Z' },
+  ],
+  gastos: [{ id: 'x1', fecha: '2025-03-07', concepto: 'Pasaje', monto: 4, creado: '2025-03-07T07:00:00Z' }],
+};
+
+test('claveProducto: trimmed, lowercase, inner spaces collapsed', () => {
+  assert.equal(L.claveProducto('  Pantalón   Jean  '), 'pantalón jean');
+  assert.equal(L.claveProducto('POLO'), 'polo');
+  assert.equal(L.claveProducto(undefined), '');
+});
+
+test('ordenarTallas: numbers ascending, then XS..XXL, then the rest alphabetical; new array', () => {
+  const entrada = ['XL', 'Única', '14', 'M', '6', 'azul', 'XS', '12', 'XXL', 'S', 'L', '8'];
+  const salida = L.ordenarTallas(entrada);
+  assert.deepEqual(salida, ['6', '8', '12', '14', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'azul', 'Única']);
+  assert.notEqual(salida, entrada);
+  assert.equal(entrada[0], 'XL');
+  const objetos = L.ordenarTallas([{ talla: 'M', cantidad: 1 }, { talla: '10', cantidad: 2 }, { talla: '9', cantidad: 3 }]);
+  assert.deepEqual(objetos.map((t) => t.talla), ['9', '10', 'M']);
+  assert.deepEqual(L.ordenarTallas([]), []);
+});
+
+test('inventario: per product and talla, stock = bought − sold, sorted by nombre', () => {
+  const inv = L.inventario(stock);
+  assert.deepEqual(inv.map((p) => p.clave), ['casaca', 'pantalón']);
+  const pant = inv[1];
+  assert.equal(pant.nombre, 'pantalón'); // spelling of the last purchase
+  assert.equal(pant.linea, 'nino');
+  assert.deepEqual(pant.tallas.map((t) => t.talla), ['12', '13', '14']);
+  assert.deepEqual(pant.tallas.map((t) => [t.comprado, t.vendido, t.stock, t.estado]),
+    [[4, 0, 4, 'ok'], [5, 1, 4, 'ok'], [4, 2, 2, 'poco']]);
+  assert.deepEqual([pant.comprado, pant.vendido, pant.stock], [13, 3, 10]);
+  assert.equal(pant.invertido, 140);
+  assert.equal(pant.vendidoMonto, 30 + 28 + 25);
+  assert.equal(pant.ganancia, 17.5 + 15);
+});
+
+test('inventario: weighted average costo per talla; agotado when stock is 0 or less', () => {
+  const inv = L.inventario(stock);
+  const t14 = inv[1].tallas.find((t) => t.talla === '14');
+  assert.equal(t14.costo, 12.5); // (3×10 + 1×20) / 4
+  const casaca = inv[0];
+  assert.deepEqual(casaca.tallas.map((t) => [t.talla, t.comprado, t.vendido, t.stock, t.estado, t.costo]),
+    [['M', 2, 2, 0, 'agotado', 50]]);
+  assert.deepEqual([casaca.invertido, casaca.vendidoMonto, casaca.ganancia], [100, 180, 80]);
+  const demas = L.inventario({ compras: [fila('g', '2025-01-01', 'A', 'adulto', 'S', 1, 5, 'c')],
+    ventas: [{ fecha: '2025-01-02', prenda: 'A', talla: 'S', precio: 9 }, { fecha: '2025-01-02', prenda: 'A', talla: 's', precio: 9 }] });
+  assert.deepEqual([demas[0].tallas[0].stock, demas[0].tallas[0].estado], [-1, 'agotado']);
+  assert.equal(L.inventario({ compras: [fila('g', '2025-01-01', 'B', 'adulto', 'S', 3, 5, 'c')] })[0].tallas[0].estado, 'ok');
+  assert.equal(L.inventario({ compras: [fila('g', '2025-01-01', 'B', 'adulto', 'S', 1, 5, 'c')] })[0].tallas[0].estado, 'poco');
+});
+
+test('inventario: sales of unknown products or tallas are ignored; empty data gives []', () => {
+  const inv = L.inventario(stock);
+  assert.equal(inv.length, 2); // Bufanda is not a product
+  assert.ok(!inv[1].tallas.some((t) => t.talla === '16'));
+  assert.equal(inv[1].vendido, 3); // s6 (talla 16) not counted
+  assert.deepEqual(L.inventario({}), []);
+  assert.deepEqual(L.inventario({ compras: [], ventas: [{ prenda: 'X', precio: 1 }] }), []);
+});
+
+test('inventario: nombre and linea come from the last purchase', () => {
+  const inv = L.inventario({ compras: [
+    fila('a', '2025-03-05', 'Polo Azul', 'adulto', 'M', 1, 5, '2025-03-05T10:00:00Z'),
+    fila('b', '2025-03-01', 'polo  azul', 'nino', 'M', 1, 5, '2025-03-01T10:00:00Z'),
+  ] });
+  assert.equal(inv.length, 1);
+  assert.equal(inv[0].nombre, 'Polo Azul');
+  assert.equal(inv[0].linea, 'adulto');
+  assert.equal(inv[0].clave, 'polo azul');
+});
+
+test('costoDe: weighted average cost of product+talla, or null', () => {
+  assert.equal(L.costoDe(stock, 'Pantalón', '14'), 12.5);
+  assert.equal(L.costoDe(stock, ' PANTALÓN ', '13'), 10);
+  assert.equal(L.costoDe(stock, 'casaca', 'm'), 50);
+  assert.equal(L.costoDe(stock, 'Pantalón', '16'), null);
+  assert.equal(L.costoDe(stock, 'Bufanda', '14'), null);
+  assert.equal(L.costoDe({}, 'Pantalón', '14'), null);
+  const raro = { compras: [fila('a', '2025-01-01', 'P', 'nino', '8', 1, 10, 'c'), fila('b', '2025-01-02', 'P', 'nino', '8', 2, 11, 'd')] };
+  assert.equal(L.costoDe(raro, 'P', '8'), 10.67); // (10 + 22) / 3 rounded to 2 decimals
+});
+
+test('alertasStock: poco and agotado, lowest stock first', () => {
+  assert.deepEqual(L.alertasStock(stock), [
+    { clave: 'casaca', nombre: 'Casaca', talla: 'M', stock: 0, estado: 'agotado' },
+    { clave: 'pantalón', nombre: 'pantalón', talla: '14', stock: 2, estado: 'poco' },
+  ]);
+  assert.deepEqual(L.alertasStock({}), []);
+});
+
+test('historial: purchase rows sharing a grupo merge into one entry', () => {
+  const h = L.historial(stock);
+  assert.equal(h.length, 3 + 7 + 1); // g1, g2, g3 + 7 ventas + 1 gasto
+  const g1 = h.find((r) => r.id === 'g1');
+  assert.equal(g1.tipo_registro, 'compras');
+  assert.equal(g1.grupo, 'g1');
+  assert.deepEqual([g1.fecha, g1.prenda, g1.linea, g1.cantidad, g1.total, g1.costo_unitario, g1.creado],
+    ['2025-03-01', 'Pantalón', 'nino', 12, 120, 10, '2025-03-01T08:00:00Z']);
+  assert.deepEqual(g1.tallas, [{ talla: '12', cantidad: 4 }, { talla: '13', cantidad: 5 }, { talla: '14', cantidad: 3 }]);
+  assert.ok(!h.some((r) => r.tipo_registro === 'compras' && r.id !== r.grupo));
+  assert.deepEqual(h.map((r) => r.id).slice(0, 3), ['s7', 's6', 's5']);
+});
+
+test('historial: purchases without grupo stay as single entries', () => {
+  const h = L.historial({ compras: [{ id: 'c1', fecha: '2025-03-03', prenda: 'Polo', cantidad: 10, total: 200, creado: 'z' }] });
+  assert.equal(h.length, 1);
+  assert.equal(h[0].id, 'c1');
+  assert.equal(h[0].tipo_registro, 'compras');
+});
+
+test('historialProducto: ventas and merged compras of that product, newest first', () => {
+  const h = L.historialProducto(stock, 'pantalón');
+  assert.deepEqual(h.map((r) => r.id), ['s6', 's3', 's2', 's1', 'g2', 'g1']);
+  assert.deepEqual(h.map((r) => r.tipo_registro), ['ventas', 'ventas', 'ventas', 'ventas', 'compras', 'compras']);
+  assert.deepEqual(L.historialProducto(stock, 'casaca').map((r) => r.id), ['s5', 's4', 'g3']);
+  assert.deepEqual(L.historialProducto(stock, 'nada'), []);
+});
+
+test('resumen counts per-talla purchase rows the same as before', () => {
+  const r = L.resumen(stock, 'mes', '2025-03-10');
+  assert.equal(r.compras, 30 + 40 + 50 + 20 + 100);
+  assert.equal(r.prendasCompradas, 3 + 4 + 5 + 1 + 2);
+});
+

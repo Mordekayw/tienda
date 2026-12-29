@@ -49,13 +49,125 @@
     };
   }
 
+  const claveProducto = (nombre) => String(nombre == null ? '' : nombre).trim().toLowerCase().replace(/\s+/g, ' ');
+
+  const ORDEN_LETRAS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  // Numeric sizes ascending, then XS..XXL, then anything else alphabetical. Accepts strings or {talla} objects.
+  function ordenarTallas(tallas) {
+    const nombre = (t) => String(typeof t === 'string' ? t : t.talla).trim();
+    const clasificar = (t) => {
+      const n = nombre(t);
+      if (/^\d+(\.\d+)?$/.test(n)) return [0, Number(n)];
+      const i = ORDEN_LETRAS.indexOf(n.toUpperCase());
+      return i >= 0 ? [1, i] : [2, 0];
+    };
+    return tallas.slice().sort((a, b) => {
+      const ra = clasificar(a);
+      const rb = clasificar(b);
+      return ra[0] - rb[0] || ra[1] - rb[1] || (ra[0] === 2 ? nombre(a).localeCompare(nombre(b)) : 0);
+    });
+  }
+
+  // Compras rows sharing a grupo become one entry; rows without grupo stay as they are.
+  function unirCompras(filas) {
+    const grupos = new Map();
+    const salida = [];
+    filas.forEach((x) => {
+      if (!x.grupo) {
+        salida.push(Object.assign({ tipo_registro: 'compras' }, x));
+        return;
+      }
+      let g = grupos.get(x.grupo);
+      if (!g) {
+        g = { tipo_registro: 'compras', id: x.grupo, grupo: x.grupo, fecha: x.fecha, prenda: x.prenda, linea: x.linea,
+          tallas: [], cantidad: 0, total: 0, costo_unitario: x.costo_unitario, creado: x.creado };
+        grupos.set(x.grupo, g);
+        salida.push(g);
+      }
+      g.tallas.push({ talla: x.talla, cantidad: Number(x.cantidad) || 0 });
+      g.cantidad += Number(x.cantidad) || 0;
+      g.total = redondear(g.total + (Number(x.total) || 0));
+      if (String(x.creado) > String(g.creado)) g.creado = x.creado;
+    });
+    grupos.forEach((g) => { g.tallas = ordenarTallas(g.tallas); });
+    return salida;
+  }
+
   function historial(datos) {
     const todos = [];
-    ['ventas', 'compras', 'gastos'].forEach((tipo) => {
-      (datos[tipo] || []).forEach((x) => todos.push(Object.assign({ tipo_registro: tipo }, x)));
-    });
+    (datos.ventas || []).forEach((x) => todos.push(Object.assign({ tipo_registro: 'ventas' }, x)));
+    unirCompras(datos.compras || []).forEach((x) => todos.push(x));
+    (datos.gastos || []).forEach((x) => todos.push(Object.assign({ tipo_registro: 'gastos' }, x)));
     return todos.sort((a, b) =>
       a.fecha === b.fecha ? String(b.creado).localeCompare(String(a.creado)) : b.fecha.localeCompare(a.fecha));
+  }
+
+  function historialProducto(datos, clave) {
+    const buscada = claveProducto(clave);
+    return historial(datos).filter((x) => x.tipo_registro !== 'gastos' && claveProducto(x.prenda) === buscada);
+  }
+
+  const claveTalla = (t) => String(t == null ? '' : t).trim().toLowerCase();
+  const estadoStock = (stock) => (stock <= 0 ? 'agotado' : stock <= 2 ? 'poco' : 'ok');
+
+  // Stock per product and talla, from purchases registered in the app minus matching sales.
+  function inventario(datos) {
+    const compras = (datos.compras || []).map((x, i) => [x, i]).sort((a, b) =>
+      String(a[0].fecha).localeCompare(String(b[0].fecha)) || String(a[0].creado).localeCompare(String(b[0].creado)) || a[1] - b[1]);
+    const productos = new Map();
+    compras.forEach(([x]) => {
+      const clave = claveProducto(x.prenda);
+      let p = productos.get(clave);
+      if (!p) {
+        p = { clave: clave, tallas: new Map(), invertido: 0, vendidoMonto: 0, ganancia: 0 };
+        productos.set(clave, p);
+      }
+      p.nombre = String(x.prenda).trim(); // the last purchase wins
+      p.linea = x.linea;
+      p.invertido = redondear(p.invertido + (Number(x.total) || 0));
+      const k = claveTalla(x.talla);
+      let t = p.tallas.get(k);
+      if (!t) {
+        t = { talla: String(x.talla).trim(), comprado: 0, vendido: 0, costoTotal: 0 };
+        p.tallas.set(k, t);
+      }
+      const cantidad = Number(x.cantidad) || 0;
+      t.comprado += cantidad;
+      t.costoTotal += (Number(x.costo_unitario) || 0) * cantidad;
+    });
+    (datos.ventas || []).forEach((v) => {
+      const p = productos.get(claveProducto(v.prenda));
+      const t = p && p.tallas.get(claveTalla(v.talla));
+      if (!t) return;
+      t.vendido += 1;
+      p.vendidoMonto = redondear(p.vendidoMonto + (Number(v.precio) || 0));
+      p.ganancia = redondear(p.ganancia + (Number(v.ganancia) || 0));
+    });
+    return Array.from(productos.values()).map((p) => {
+      const tallas = ordenarTallas(Array.from(p.tallas.values())).map((t) => {
+        const stock = t.comprado - t.vendido;
+        return { talla: t.talla, comprado: t.comprado, vendido: t.vendido, stock: stock,
+          costo: t.comprado > 0 ? redondear(t.costoTotal / t.comprado) : null, estado: estadoStock(stock) };
+      });
+      const suma = (campo) => tallas.reduce((total, t) => total + t[campo], 0);
+      return { clave: p.clave, nombre: p.nombre, linea: p.linea, stock: suma('stock'), comprado: suma('comprado'),
+        vendido: suma('vendido'), invertido: p.invertido, vendidoMonto: p.vendidoMonto, ganancia: p.ganancia, tallas: tallas };
+    }).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }
+
+  function costoDe(datos, nombre, talla) {
+    const clave = claveProducto(nombre);
+    const p = inventario(datos).find((x) => x.clave === clave);
+    const t = p && p.tallas.find((x) => claveTalla(x.talla) === claveTalla(talla));
+    return t ? t.costo : null;
+  }
+
+  function alertasStock(datos) {
+    const alertas = [];
+    inventario(datos).forEach((p) => p.tallas.forEach((t) => {
+      if (t.estado !== 'ok') alertas.push({ clave: p.clave, nombre: p.nombre, talla: t.talla, stock: t.stock, estado: t.estado });
+    }));
+    return alertas.sort((a, b) => a.stock - b.stock);
   }
 
   function dinero(n, moneda) {
@@ -148,7 +260,7 @@
     return filas;
   }
 
-  const Logica = { hoyISO, rango, resumen, historial, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas };
+  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, alertasStock, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);

@@ -83,12 +83,153 @@ test('a sale without costo is saved with null ganancia', () => {
   assert.equal(llamar({ pin: '1234', accion: 'listar' }).datos.ventas[0].ganancia, null);
 });
 
-test('a purchase stores costo_unitario = total / cantidad', () => {
+// ---------- compras (contract C1) ----------
+
+const compra = (extra = {}) => ({
+  fecha: '2025-03-03', prenda: 'Pantalón', linea: 'nino',
+  tallas: [{ talla: '14', cantidad: 3 }, { talla: '13', cantidad: 5 }, { talla: '12', cantidad: 4 }],
+  precio_unitario: 10, ...extra,
+});
+const guardarCompra = (llamar, datos) => llamar({ pin: '1234', accion: 'guardar', tipo: 'compras', datos });
+// Sheet rows are created inside the vm context; compare them as plain JSON.
+const plano = (x) => JSON.parse(JSON.stringify(x));
+const COLS_COMPRAS = ['id', 'grupo', 'fecha', 'prenda', 'linea', 'talla', 'cantidad', 'costo_unitario', 'total', 'creado'];
+
+test('a single-size purchase stores costo_unitario = total / cantidad', () => {
   const { llamar } = crearEntorno();
-  const r = llamar({ pin: '1234', accion: 'guardar', tipo: 'compras',
-    datos: { fecha: '2025-03-03', prenda: 'Polo', talla: 'M', cantidad: 10, total: 200 } });
+  const r = guardarCompra(llamar, compra({ tallas: [{ talla: 'M', cantidad: 10 }], precio_unitario: undefined, total: 200 }));
   assert.equal(r.ok, true);
-  assert.equal(r.registro.costo_unitario, 20);
+  assert.equal(r.registros.length, 1);
+  assert.equal(r.registros[0].costo_unitario, 20);
+  assert.equal(r.registros[0].total, 200);
+});
+
+test('multi-size purchase with precio_unitario: one row per talla sharing a grupo', () => {
+  const { llamar, hojas } = crearEntorno();
+  const r = guardarCompra(llamar, compra());
+  assert.equal(r.ok, true);
+  assert.deepEqual(Object.keys(r).sort(), ['grupo', 'ok', 'registros']);
+  assert.equal(typeof r.grupo, 'string');
+  assert.ok(r.grupo.length > 0);
+  assert.deepEqual(r.registros.map((x) => [x.talla, x.cantidad, x.costo_unitario, x.total]),
+    [['14', 3, 10, 30], ['13', 5, 10, 50], ['12', 4, 10, 40]]);
+  for (const x of r.registros) {
+    assert.equal(x.grupo, r.grupo);
+    assert.equal(x.fecha, '2025-03-03');
+    assert.equal(x.prenda, 'Pantalón');
+    assert.equal(x.linea, 'nino');
+    assert.equal(typeof x.id, 'string');
+    assert.equal(typeof x.creado, 'string');
+  }
+  assert.equal(new Set(r.registros.map((x) => x.id)).size, 3);
+  assert.notEqual(r.registros[0].id, r.grupo);
+  assert.deepEqual(plano(hojas.Compras.filas[0]), COLS_COMPRAS);
+  assert.equal(hojas.Compras.filas.length, 4);
+  const l = llamar({ pin: '1234', accion: 'listar' }).datos.compras;
+  assert.deepEqual(l, r.registros);
+});
+
+test('multi-size purchase with total: costo_unitario = round2(total / Σcantidad)', () => {
+  const { llamar } = crearEntorno();
+  const exacto = guardarCompra(llamar, compra({ precio_unitario: undefined, total: 120 }));
+  assert.deepEqual(exacto.registros.map((x) => [x.costo_unitario, x.total]), [[10, 30], [10, 50], [10, 40]]);
+  const redondeo = guardarCompra(llamar, compra({ precio_unitario: undefined, total: 100,
+    tallas: [{ talla: 'S', cantidad: 1 }, { talla: 'M', cantidad: 2 }] }));
+  assert.deepEqual(redondeo.registros.map((x) => [x.costo_unitario, x.total]), [[33.33, 33.33], [33.33, 66.66]]);
+});
+
+test('each purchase gets its own grupo and linea adulto is accepted', () => {
+  const { llamar } = crearEntorno();
+  const a = guardarCompra(llamar, compra({ linea: 'adulto', tallas: [{ talla: 'S', cantidad: 1 }] }));
+  const b = guardarCompra(llamar, compra({ linea: 'adulto', tallas: [{ talla: 'S', cantidad: 1 }] }));
+  assert.equal(a.ok, true);
+  assert.equal(a.registros[0].linea, 'adulto');
+  assert.notEqual(a.grupo, b.grupo);
+});
+
+test('purchase boundaries: 30 tallas, 15-char talla, numeric talla and cantidad accepted', () => {
+  const { llamar } = crearEntorno();
+  const treinta = Array.from({ length: 30 }, (_, i) => ({ talla: 'T' + i, cantidad: 1 }));
+  assert.equal(guardarCompra(llamar, compra({ tallas: treinta })).registros.length, 30);
+  const larga = 'x'.repeat(15);
+  assert.equal(guardarCompra(llamar, compra({ tallas: [{ talla: larga, cantidad: 1 }] })).registros[0].talla, larga);
+  const num = guardarCompra(llamar, compra({ tallas: [{ talla: 14, cantidad: '2' }] }));
+  assert.deepEqual([num.registros[0].talla, num.registros[0].cantidad], ['14', 2]);
+});
+
+test('invalid purchases are rejected with a message and write nothing', () => {
+  const una = [{ talla: 'M', cantidad: 1 }];
+  const casos = [
+    [compra({ fecha: '03/03/2025' }), 'Fecha inválida'],
+    [compra({ prenda: '  ' }), 'Falta: prenda'],
+    [compra({ linea: 'otra' }), 'Línea inválida'],
+    [compra({ linea: undefined }), 'Línea inválida'],
+    [compra({ tallas: undefined }), 'Falta: tallas'],
+    [compra({ tallas: [] }), 'Falta: tallas'],
+    [compra({ tallas: 'M' }), 'Falta: tallas'],
+    [compra({ tallas: Array.from({ length: 31 }, (_, i) => ({ talla: 'T' + i, cantidad: 1 })) }), 'Máximo 30 tallas'],
+    [compra({ tallas: [null] }), 'Falta: talla'],
+    [compra({ tallas: [{ talla: '  ', cantidad: 1 }] }), 'Falta: talla'],
+    [compra({ tallas: [{ talla: 'x'.repeat(16), cantidad: 1 }] }), 'talla debe tener hasta 15 caracteres'],
+    [compra({ tallas: [{ talla: 'M', cantidad: 1 }, { talla: ' m ', cantidad: 2 }] }), 'Talla repetida: m'],
+    [compra({ tallas: [{ talla: 'M', cantidad: 0 }] }), 'cantidad debe ser un número entero mayor que 0'],
+    [compra({ tallas: [{ talla: 'M', cantidad: 1.5 }] }), 'cantidad debe ser un número entero mayor que 0'],
+    [compra({ tallas: [{ talla: 'M' }] }), 'cantidad debe ser un número entero mayor que 0'],
+    [compra({ tallas: [{ talla: 'M', cantidad: 1 }, { talla: 'L', cantidad: -2 }] }), 'cantidad debe ser un número entero mayor que 0'],
+    [compra({ tallas: una, precio_unitario: undefined }), 'Falta: precio_unitario o total'],
+    [compra({ tallas: una, precio_unitario: ' ' }), 'Falta: precio_unitario o total'],
+    [compra({ tallas: una, total: 50 }), 'Indicá solo uno: precio_unitario o total'],
+    [compra({ tallas: una, precio_unitario: 0 }), 'precio_unitario debe ser un número mayor que 0'],
+    [compra({ tallas: una, precio_unitario: 'abc' }), 'precio_unitario debe ser un número mayor que 0'],
+    [compra({ tallas: una, precio_unitario: undefined, total: 0 }), 'total debe ser un número mayor que 0'],
+    [compra({ tallas: una, precio_unitario: undefined, total: -5 }), 'total debe ser un número mayor que 0'],
+  ];
+  for (const [datos, error] of casos) {
+    const { llamar, hojas } = crearEntorno();
+    llamar({ pin: '1234', accion: 'listar' }); // creates the sheets
+    assert.deepEqual(guardarCompra(llamar, datos), { ok: false, error }, error);
+    assert.deepEqual(plano(hojas.Compras.filas), [COLS_COMPRAS], error);
+  }
+});
+
+test('purchase text is stored as plain text', () => {
+  const { llamar, hojas } = crearEntorno();
+  guardarCompra(llamar, compra({ prenda: '=HYPERLINK("x")', tallas: [{ talla: '2-4', cantidad: 2 }] }));
+  const fila = hojas.Compras.filas[1];
+  assert.equal(fila[3], '\'=HYPERLINK("x")');
+  assert.equal(fila[4], "'nino");
+  assert.equal(fila[5], "'2-4");
+  assert.equal(fila[6], 2);
+});
+
+test('deleting a purchase by grupo removes all its rows and only those', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = guardarCompra(llamar, compra());
+  const b = guardarCompra(llamar, compra({ prenda: 'Casaca', tallas: [{ talla: 'M', cantidad: 2 }] }));
+  const c = guardarCompra(llamar, compra({ prenda: 'Buzo' }));
+  assert.equal(hojas.Compras.filas.length, 1 + 3 + 1 + 3);
+  assert.deepEqual(llamar({ pin: '1234', accion: 'borrar', tipo: 'compras', id: a.grupo }), { ok: true });
+  const quedan = llamar({ pin: '1234', accion: 'listar' }).datos.compras;
+  assert.deepEqual(quedan.map((x) => x.grupo), [b.grupo, c.grupo, c.grupo, c.grupo]);
+  assert.deepEqual(quedan.map((x) => x.prenda), ['Casaca', 'Buzo', 'Buzo', 'Buzo']);
+});
+
+test('deleting an unknown purchase grupo fails and changes nothing', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = guardarCompra(llamar, compra());
+  for (const id of ['nope', '', a.registros[0].id]) {
+    assert.deepEqual(llamar({ pin: '1234', accion: 'borrar', tipo: 'compras', id }),
+      { ok: false, error: 'No se encontró el registro' });
+  }
+  assert.equal(hojas.Compras.filas.length, 4);
+});
+
+test('wrong PIN does not save or delete purchases', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = guardarCompra(llamar, compra());
+  assert.deepEqual(llamar({ pin: '0', accion: 'guardar', tipo: 'compras', datos: compra() }), { ok: false, error: 'PIN incorrecto' });
+  assert.deepEqual(llamar({ pin: '0', accion: 'borrar', tipo: 'compras', id: a.grupo }), { ok: false, error: 'PIN incorrecto' });
+  assert.equal(hojas.Compras.filas.length, 4);
 });
 
 test('saves an expense', () => {
@@ -145,13 +286,6 @@ test('invalid sales are rejected and nothing is written', () => {
       { ok: false, error });
     assert.equal(llamar({ pin: '1234', accion: 'listar' }).datos.ventas.length, 0);
   }
-});
-
-test('purchase cantidad must be a whole number of at least 1', () => {
-  const { llamar } = crearEntorno();
-  const r = llamar({ pin: '1234', accion: 'guardar', tipo: 'compras',
-    datos: { fecha: '2025-03-03', prenda: 'Polo', talla: 'M', cantidad: 1.5, total: 10 } });
-  assert.deepEqual(r, { ok: false, error: 'cantidad debe ser un número entero mayor que 0' });
 });
 
 test('a blank costo counts as no cost', () => {
