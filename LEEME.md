@@ -91,13 +91,32 @@ Vos abrís **el mismo link** en tu celular o computadora y ves lo mismo.
 
 ## Cómo se usa
 
-- **🛍️ Vendí:** qué vendió, a cuánto y (si sabe) cuánto le costó. La ganancia se calcula sola.
-  En "Más datos" van talla, tipo de prenda, cómo le pagaron y la fecha.
-- **📦 Compré:** prenda, talla, cantidad y total pagado. Muestra cuánto costó cada una
-  (sirve para saber el costo cuando la venda).
-- **🚌 Gasté:** pasaje, menú, etc., y el monto.
+En **Inicio** hay tres botones grandes: **Venta**, **Compra** y **Gasto**. En cada formulario el
+siguiente paso a completar **parpadea suave en coral**, los pasos listos se ponen **verdes** y
+**Guardar** se enciende solo cuando está todo. Los montos y cantidades abren el teclado de números
+(sirve la coma o el punto).
+
+- **📦 Compra:** escribí la prenda (ej. *Pantalón*), elegí **Niño** (tallas 6 a 16) o **Adulto**
+  (S, M, L, XL) y tocá cada talla: cada toque suma 1 (con **−** / **+** se corrige, o escribí la
+  cantidad). Con **+ otra** agregás cualquier talla. Después anotá el **precio por prenda** o el
+  **total pagado**: el otro se calcula solo. Una compra de 3 de la 14, 5 de la 13 y 4 de la 12 se
+  anota en un solo formulario.
+- **🛍️ Venta:** tocá el producto de la lista (los agotados no se pueden elegir), después la talla
+  (muestra cuántas quedan) y escribí a cuánto la vendió. El **costo se pone solo** (promedio de lo
+  que pagó por esa talla) y la ganancia se calcula sola. Para algo que compró antes de usar la app,
+  tocá **Otro producto** y escribí la prenda a mano (el costo es opcional y no descuenta stock).
+  "Cómo te pagaron" y la fecha son opcionales.
+- **🚌 Gasto:** pasaje, menú, etc., y el monto.
+- **👕 Productos:** cada producto con las unidades que quedan por talla (verde: hay, amarillo:
+  quedan 1 o 2, rojo: agotada). Con el buscador lo encontrás rápido. Al tocarlo se abre su ficha:
+  stock por talla, cuánto invirtió, cuánto vendió, la ganancia y todas sus compras y ventas.
+  El stock cuenta solo lo comprado **desde que se usa la app**; en **Inicio** avisa cuando algo se
+  está acabando.
 - **📊 Resumen:** Hoy / Semana / Mes / Todo.
-- **📋 Historial:** todo lo anotado; **Borrar** si se equivocó.
+- **📋 Historial:** todo lo anotado; **Borrar** si se equivocó (una compra con varias tallas se
+  borra completa).
+
+La tipografía (Nunito) viene incluida en `docs/fonts/`, no se descarga de internet.
 
 ### Cómo se calcula "Te queda"
 

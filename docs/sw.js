@@ -1,8 +1,8 @@
 // Makes the app installable and opens it even with a weak signal.
 // Network first, so a new version is picked up as soon as it is published.
-const CACHE = 'tienda-v3';
+const CACHE = 'tienda-v4';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'config.js', 'logica.js', 'app.js',
-  'manifest.json', 'icons/icono-192.png', 'icons/icono-512.png'];
+  'manifest.json', 'fonts/nunito-latin.woff2', 'icons/icono-192.png', 'icons/icono-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

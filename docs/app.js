@@ -4,6 +4,8 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const dinero = (n) => L.dinero(n, C.MONEDA);
+  const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+  const redondear = (n) => Math.round(n * 100) / 100;
 
   let datos = { ventas: [], compras: [], gastos: [] };
   let cargado = false;
@@ -12,6 +14,7 @@
   let periodo = 'hoy';
   let filtro = 'todo';
   let vistaActual = 'inicio';
+  let fichaClave = '';
   let ultimoNeto = {}; // last amount shown in each hero, so the next one counts from it
 
   // ---------- icons (Lucide paths; constant markup only, never user data) ----------
@@ -23,6 +26,10 @@
     inicio: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
     grafico: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     lista: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+    prenda: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+    buscar: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    mas: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    menos: '<path d="M5 12h14"/>',
     basura: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     atras: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -131,9 +138,6 @@
       if (x.ganancia != null) l.push({ texto: 'Ganancia: ' + dinero(x.ganancia), clase: 'exito-ganancia' + (x.ganancia < 0 ? ' perdida' : '') });
       return l;
     }
-    if (tipo === 'compras') {
-      return [{ texto: x.prenda + ' · ' + plural(x.cantidad, 'unidad', 'unidades') + ' · ' + dinero(x.total) }];
-    }
     return [{ texto: x.concepto + ' · ' + dinero(x.monto) }];
   }
 
@@ -150,9 +154,10 @@
 
   function ir(vista) {
     vistaActual = vista;
+    const resaltada = vista === 'ficha' ? 'productos' : vista; // a product sheet belongs to Productos
     $$('#app .vista').forEach((v) => { v.hidden = v.id !== 'vista-' + vista; });
     $$('.nav button').forEach((b) => {
-      if (b.dataset.ir === vista) b.setAttribute('aria-current', 'page');
+      if (b.dataset.ir === resaltada) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
     document.body.classList.toggle('en-form', vista === 'form');
@@ -163,15 +168,31 @@
   function pintar() {
     $('#fecha-hoy').textContent = L.fechaLarga(L.hoyISO());
     if (vistaActual === 'inicio') pintarInicio();
+    if (vistaActual === 'productos') pintarProductos();
+    if (vistaActual === 'ficha') pintarFicha();
     if (vistaActual === 'resumen') pintarResumen();
     if (vistaActual === 'historial') pintarHistorial();
+  }
+
+  function abrirFicha(clave) {
+    fichaClave = clave;
+    ir('ficha');
   }
 
   // ---------- shared pieces ----------
 
   const ETIQUETA_PERIODO = { hoy: 'Te queda hoy', semana: 'Te queda esta semana', mes: 'Te queda este mes', todo: 'Te queda en total' };
+  const LINEA = { nino: 'Niño', adulto: 'Adulto' };
 
   const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // "14×3 · 13×5 · 12×4" (sizes already come sorted from Logica).
+  const resumenTallas = (tallas) => tallas.map((t) => t.talla + '×' + t.cantidad).join(' · ');
+
+  // Logica sorts the size labels; this keeps the {talla, cantidad} objects attached.
+  function ordenarPorTalla(items) {
+    return L.ordenarTallas(items.map((x) => x.talla)).map((t) => items.find((x) => x.talla === t));
+  }
 
   // Counts the hero amount from the previous value to the new one (text is already final if motion is off).
   function contar(nodo, clave, hasta) {
@@ -219,8 +240,11 @@
       };
     }
     if (x.tipo_registro === 'compras') {
+      const detalle = x.tallas && x.tallas.length
+        ? resumenTallas(x.tallas)
+        : plural(x.cantidad, 'unidad', 'unidades') + talla;
       return {
-        icono: 'caja', titulo: x.prenda, detalle: x.cantidad + (x.cantidad === 1 ? ' unidad' : ' unidades') + talla,
+        icono: 'caja', titulo: x.prenda, detalle: detalle,
         monto: dinero(x.total), extra: dinero(x.costo_unitario) + ' c/u',
       };
     }
@@ -266,11 +290,32 @@
     return null;
   }
 
+  // Size chips colored by estado (ok / poco / agotado); the visual part is hidden from screen readers.
+  function chipsTallas(tallas, grande) {
+    return el('div', { className: 'tallas-chips' + (grande ? ' tallas-chips-grande' : '') }, tallas.map((t) => {
+      const n = Math.max(0, t.stock);
+      const aviso = t.estado === 'agotado' ? ', agotada' : t.estado === 'poco' ? ', quedan pocas' : '';
+      const visual = el('span', {}, [el('b', { textContent: t.talla }), ' ', el('span', { className: 'cant', textContent: String(n) })]);
+      visual.setAttribute('aria-hidden', 'true');
+      return el('span', { className: 'talla-chip talla-' + t.estado }, [
+        el('span', { className: 'sr', textContent: 'Talla ' + t.talla + ': ' + plural(n, 'unidad', 'unidades') + aviso }),
+        visual,
+      ]);
+    }));
+  }
+
   // ---------- views ----------
+
+  function saludo() {
+    const h = new Date().getHours();
+    return h < 12 ? '¡Buenos días!' : h < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
+  }
 
   function pintarInicio() {
     const hoy = L.hoyISO();
+    $('#saludo-texto').textContent = saludo();
     $('#hero-hoy').replaceChildren(hero(L.resumen(datos, 'hoy', hoy), 'hoy', 'inicio'));
+    pintarAlertas();
     const destino = $('#lista-hoy');
     const pendiente = estadoCarga();
     if (pendiente) return destino.replaceWith(conId(pendiente, 'lista-hoy'));
@@ -281,6 +326,90 @@
   }
 
   function conId(nodo, id) { nodo.id = id; return nodo; }
+
+  // Low-stock alerts (poco / agotado); tapping one opens that product's sheet.
+  function pintarAlertas() {
+    const destino = $('#alertas');
+    const alertas = cargado ? L.alertasStock(datos) : [];
+    destino.hidden = !alertas.length;
+    if (!alertas.length) return destino.replaceChildren();
+    const MAX = 5;
+    const items = alertas.slice(0, MAX).map((a) => {
+      const b = el('button', { type: 'button', className: 'alerta alerta-' + a.estado }, [
+        icono('alerta'),
+        el('span', { className: 'alerta-texto' }, [
+          el('strong', { textContent: a.nombre }),
+          el('small', { textContent: 'Talla ' + a.talla + ' · ' + (a.stock <= 0 ? 'agotada' : 'quedan ' + a.stock) }),
+        ]),
+      ]);
+      b.addEventListener('click', () => abrirFicha(a.clave));
+      return el('li', {}, [b]);
+    });
+    let mas = null;
+    if (alertas.length > MAX) {
+      mas = el('button', { type: 'button', className: 'btn-link', textContent: 'Ver todos los productos' });
+      mas.addEventListener('click', () => ir('productos'));
+    }
+    destino.replaceChildren(el('h2', { className: 'seccion-titulo', textContent: 'Se está acabando' }),
+      el('ul', { className: 'alertas' }, items), mas);
+  }
+
+  function pintarProductos() {
+    const destino = $('#lista-productos');
+    const pendiente = estadoCarga();
+    if (pendiente) return destino.replaceChildren(pendiente);
+    const todos = L.inventario(datos);
+    if (!todos.length) {
+      const b = el('button', { type: 'button', className: 'btn btn-primario', textContent: 'Anotar una compra' });
+      b.addEventListener('click', () => abrirFormulario('compras'));
+      return destino.replaceChildren(estado('prenda', 'Todavía no tenés productos',
+        'Anotá una compra y acá vas a ver cuántas unidades te quedan de cada talla.', b));
+    }
+    const q = L.claveProducto($('#buscar-producto').value);
+    const lista = todos.filter((p) => !q || p.clave.indexOf(q) !== -1);
+    if (!lista.length) return destino.replaceChildren(estado('buscar', 'No encontré ese producto', 'Probá con otro nombre.'));
+    destino.replaceChildren(el('ul', { className: 'productos' }, lista.map((p, i) => {
+      const b = el('button', { type: 'button', className: 'producto' }, [
+        el('span', { className: 'producto-cab' }, [
+          el('strong', { textContent: p.nombre }),
+          el('span', { textContent: p.stock <= 0 ? 'Agotado' : plural(p.stock, 'unidad', 'unidades') }),
+        ]),
+        chipsTallas(p.tallas),
+      ]);
+      b.addEventListener('click', () => abrirFicha(p.clave));
+      const li = el('li', {}, [b]);
+      li.style.setProperty('--i', String(Math.min(i, 8)));
+      return li;
+    })));
+  }
+
+  // Product sheet (S16): stock per size, invested / sold / profit and every movement.
+  function pintarFicha() {
+    const destino = $('#ficha-contenido');
+    const pendiente = estadoCarga();
+    if (pendiente) return destino.replaceChildren(pendiente);
+    const p = L.inventario(datos).find((x) => x.clave === fichaClave);
+    if (!p) {
+      $('#ficha-titulo').textContent = 'Producto';
+      return destino.replaceChildren(estado('prenda', 'No encontré este producto', 'Volvé a Productos y elegí otro.'));
+    }
+    $('#ficha-titulo').textContent = p.nombre;
+    const cifra = (t, v, clase) => el('div', { className: 'ficha-cifra ' + clase }, [el('span', { textContent: t }), el('strong', { textContent: v })]);
+    const movs = L.historialProducto(datos, fichaClave);
+    destino.replaceChildren(
+      el('p', { className: 'ficha-sub', textContent: (LINEA[p.linea] ? LINEA[p.linea] + ' · ' : '') +
+        (p.stock <= 0 ? 'Agotado' : plural(p.stock, 'unidad', 'unidades') + ' en total') }),
+      chipsTallas(p.tallas, true),
+      el('div', { className: 'ficha-cifras' }, [
+        cifra('Invertido', dinero(p.invertido), 'compra'),
+        cifra('Vendido', dinero(p.vendidoMonto), 'venta'),
+        cifra('Ganancia', dinero(p.ganancia), p.ganancia < 0 ? 'perdida' : 'venta'),
+      ]),
+      el('h2', { className: 'seccion-titulo', textContent: 'Movimientos' }),
+      movs.length
+        ? el('ul', { className: 'movs' }, movs.map((x, i) => movimiento(x, false, i)))
+        : estado('lista', 'Sin movimientos', 'Todavía no hay compras ni ventas de este producto.'));
+  }
 
   function pintarResumen() {
     const r = L.resumen(datos, periodo, L.hoyISO());
@@ -308,8 +437,6 @@
   }
 
   // ---------- charts (plain DOM/CSS; user text only via textContent) ----------
-
-  const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
 
   function tarjetaGrafico(titulo, hijos) {
     return el('div', { className: 'tarjeta tarjeta-grafico' },
@@ -460,12 +587,14 @@
   }
 
   async function borrarRegistro(x, d) {
+    const aviso = x.tipo_registro === 'compras' && x.tallas && x.tallas.length > 1 ? ' Se borran todas las tallas de la compra.' : '';
     const si = await confirmar('¿Borrar ' + NOMBRE_TIPO[x.tipo_registro] + '?',
-      d.titulo + ' · ' + d.monto + ' · ' + L.etiquetaFecha(x.fecha, L.hoyISO()) + '. No se puede deshacer.');
+      d.titulo + ' · ' + d.monto + ' · ' + L.etiquetaFecha(x.fecha, L.hoyISO()) + '.' + aviso + ' No se puede deshacer.');
     if (!si) return;
     try {
-      await api({ accion: 'borrar', tipo: x.tipo_registro, id: x.id });
-      datos[x.tipo_registro] = datos[x.tipo_registro].filter((y) => y.id !== x.id);
+      await api({ accion: 'borrar', tipo: x.tipo_registro, id: x.id }); // for compras, id is the whole grupo
+      datos[x.tipo_registro] = datos[x.tipo_registro].filter((y) =>
+        (x.tipo_registro === 'compras' ? (y.grupo || y.id) : y.id) !== x.id);
       pintar();
       avisar('Borrado');
     } catch (e) {
@@ -473,56 +602,40 @@
     }
   }
 
-  // ---------- forms ----------
+  // ---------- forms: guided steps ----------
 
+  const TALLAS_LINEA = {
+    nino: ['6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'],
+    adulto: ['S', 'M', 'L', 'XL'],
+  };
   const TALLAS = ['XS', 'S', 'M', 'L', 'XL'];
 
-  const FORMULARIOS = {
-    ventas: {
-      titulo: 'Nueva venta', boton: 'Guardar venta', listo: 'Venta guardada',
-      campos: [
-        { id: 'prenda', etiqueta: '¿Qué vendiste?', tipo: 'texto', requerido: true, ayuda: 'Ej: Polo, Jean, Vestido', sugerir: true },
-        { id: 'precio', etiqueta: '¿A cuánto la vendiste?', tipo: 'dinero', requerido: true },
-        { id: 'costo', etiqueta: '¿Cuánto te costó?', opcional: 'si sabés', tipo: 'dinero' },
-        { id: 'metodo_pago', etiqueta: '¿Cómo te pagaron?', opcional: 'opcional', tipo: 'opciones', valores: () => C.METODOS_PAGO },
-      ],
-      extra: [
-        { id: 'talla', etiqueta: 'Talla', tipo: 'texto', ayuda: 'Ej: M, 38', atajos: TALLAS },
-        { id: 'tipo', etiqueta: 'Tipo de prenda', tipo: 'texto', ayuda: 'Ej: Polo, Jean, Vestido' },
-        { id: 'fecha', etiqueta: 'Fecha', tipo: 'fecha' },
-      ],
-      calculo: (v) => {
-        if (v.precio === '' || v.costo === '') {
-          return { texto: v.precio === '' ? 'La ganancia se calcula sola' : 'Anotá el costo para calcular la ganancia' };
-        }
-        const g = v.precio - v.costo;
-        return { texto: 'Ganancia', valor: dinero(g), clase: g < 0 ? 'perdida' : 'listo' };
-      },
-    },
-    compras: {
-      titulo: 'Nueva compra', boton: 'Guardar compra', listo: 'Compra guardada',
-      campos: [
-        { id: 'prenda', etiqueta: '¿Qué compraste?', tipo: 'texto', requerido: true, ayuda: 'Ej: Polo', sugerir: true },
-        { id: 'talla', etiqueta: 'Talla', tipo: 'texto', ayuda: 'Ej: M, 38', atajos: TALLAS },
-        { id: 'cantidad', etiqueta: '¿Cuántas?', tipo: 'entero', requerido: true },
-        { id: 'total', etiqueta: '¿Cuánto pagaste en total?', tipo: 'dinero', requerido: true },
-      ],
-      extra: [{ id: 'fecha', etiqueta: 'Fecha', tipo: 'fecha' }],
-      calculo: (v) => (v.total !== '' && Number(v.cantidad) > 0
-        ? { texto: 'Cada una te costó', valor: dinero(v.total / v.cantidad), clase: 'listo' }
-        : { texto: 'Te calculo cuánto costó cada una' }),
-    },
-    gastos: {
-      titulo: 'Nuevo gasto', boton: 'Guardar gasto', listo: 'Gasto guardado',
-      campos: [
-        { id: 'concepto', etiqueta: '¿En qué gastaste?', tipo: 'texto', requerido: true, ayuda: 'Ej: Pasaje', atajos: ['Pasaje', 'Menú'] },
-        { id: 'monto', etiqueta: '¿Cuánto?', tipo: 'dinero', requerido: true },
-        { id: 'metodo_pago', etiqueta: '¿Cómo pagaste?', opcional: 'opcional', tipo: 'opciones', valores: () => C.METODOS_PAGO },
-      ],
-      extra: [{ id: 'fecha', etiqueta: 'Fecha', tipo: 'fecha' }],
-      calculo: null,
-    },
-  };
+  // "12,5" and "12.5" both mean 12.5; anything else is NaN.
+  function numero(texto) {
+    const s = String(texto == null ? '' : texto).trim().replace(',', '.');
+    return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+  }
+
+  // Money / quantities: plain text field with a numeric keyboard (S14), junk characters dropped as she types.
+  function inputNumerico(id, decimal, ayuda) {
+    const i = el('input', { className: 'input', type: 'text', placeholder: ayuda || '0', autocomplete: 'off' });
+    if (id) i.id = id;
+    i.setAttribute('inputmode', decimal ? 'decimal' : 'numeric');
+    i.setAttribute('pattern', decimal ? '[0-9]*[.,]?[0-9]*' : '[0-9]*');
+    i.addEventListener('input', () => {
+      const limpio = i.value.replace(decimal ? /[^0-9.,]/g : /\D/g, '');
+      if (limpio !== i.value) i.value = limpio;
+    });
+    return i;
+  }
+
+  function inputTexto(id, ayuda, max) {
+    const i = el('input', { id: id, className: 'input', type: 'text', maxLength: max || 60, placeholder: ayuda || '', autocomplete: 'off' });
+    i.setAttribute('autocapitalize', 'sentences');
+    return i;
+  }
+
+  const conMoneda = (input) => el('div', { className: 'con-prefijo' }, [el('span', { textContent: C.MONEDA }), input]);
 
   function prendasConocidas() {
     const nombres = new Set();
@@ -549,94 +662,435 @@
     return el('div', { className: 'opciones' }, botones);
   }
 
-  function crearCampo(c, form) {
-    const idInput = 'campo-' + c.id;
-    const etiqueta = el(c.tipo === 'opciones' ? 'p' : 'label', { className: c.tipo === 'opciones' ? 'campo-etiqueta' : '' },
-      [c.etiqueta, c.opcional ? el('small', { textContent: ' (' + c.opcional + ')' }) : null]);
-    if (c.tipo !== 'opciones') etiqueta.htmlFor = idInput;
-    const caja = el('div', { className: 'campo' }, [etiqueta]);
-
-    if (c.tipo === 'opciones') {
-      const oculto = el('input', { type: 'hidden', name: c.id, value: '' });
-      caja.append(oculto, grupoOpciones(c.valores(), null, (v) => { oculto.value = v; }));
-      return caja;
-    }
-
-    const input = el('input', { id: idInput, name: c.id, className: 'input', placeholder: c.ayuda || '' });
-    if (c.tipo === 'dinero') Object.assign(input, { type: 'number', inputMode: 'decimal', step: '0.01', min: '0', placeholder: '0.00' });
-    if (c.tipo === 'entero') Object.assign(input, { type: 'number', inputMode: 'numeric', step: '1', min: '1', placeholder: '1' });
-    if (c.tipo === 'fecha') Object.assign(input, { type: 'date', value: L.hoyISO() });
-    if (c.tipo === 'texto') Object.assign(input, { type: 'text', maxLength: 60, autocapitalize: 'sentences', autocomplete: 'off' });
-    if (c.requerido) input.setAttribute('aria-required', 'true');
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-
-    caja.append(c.tipo === 'dinero'
-      ? el('div', { className: 'con-prefijo' }, [el('span', { textContent: C.MONEDA }), input])
-      : input);
-
-    if (c.sugerir) {
-      const lista = el('datalist', { id: 'sugerencias-' + c.id }, prendasConocidas().map((p) => el('option', { value: p })));
-      input.setAttribute('list', lista.id);
-      caja.append(lista);
-    }
-    if (c.atajos) {
-      caja.append(grupoOpciones(c.atajos, input, (v) => {
-        input.value = v;
-        input.removeAttribute('aria-invalid');
-        form.dispatchEvent(new Event('input'));
-      }));
-    }
-    return caja;
+  // Atajos that fill a text field (size XL, "Pasaje"...).
+  function atajos(valores, input) {
+    return grupoOpciones(valores, input, (v) => {
+      input.value = v;
+      input.removeAttribute('aria-invalid');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   }
 
-  function abrirFormulario(tipo) {
-    const f = FORMULARIOS[tipo];
-    const form = $('#form-registro');
-    $('#form-titulo').textContent = f.titulo;
+  let contadorPaso = 0;
+  // One labelled step of a form. `hecho` marks it complete (green + check); optional steps have no `hecho`.
+  function paso(etiqueta, hijos, o) {
+    o = o || {};
+    const id = 'paso-' + (++contadorPaso);
+    const cabecera = el(o.para ? 'label' : 'p', { className: 'paso-etiqueta', id: id }, [
+      etiqueta,
+      o.opcional ? el('small', { textContent: '(' + o.opcional + ')' }) : null,
+      el('span', { className: 'paso-check' }, [icono('ok')]),
+    ]);
+    if (o.para) cabecera.htmlFor = o.para;
+    const caja = el('div', { className: 'paso' }, [cabecera].concat(hijos));
+    if (!o.para) {
+      caja.setAttribute('role', 'group');
+      caja.setAttribute('aria-labelledby', id);
+    }
+    return { caja: caja, hecho: o.hecho };
+  }
 
-    const calculo = el('div', { className: 'calculo' });
-    calculo.setAttribute('aria-live', 'polite');
-    const boton = el('button', { type: 'submit', className: 'btn btn-primario btn-bloque', textContent: f.boton });
-    const mas = el('details', { className: 'mas' }, [el('summary', { textContent: 'Más detalles' })]);
-    f.extra.forEach((c) => mas.append(crearCampo(c, form)));
-
-    form.replaceChildren.apply(form, f.campos.map((c) => crearCampo(c, form))
-      .concat([mas, f.calculo ? calculo : null, el('div', { className: 'form-pie' }, [boton])]).filter(Boolean));
-
-    const valores = () => Object.fromEntries(new FormData(form).entries());
-    const actualizarCalculo = () => {
-      if (!f.calculo) return;
-      const r = f.calculo(valores());
-      calculo.className = 'calculo' + (r.clase ? ' ' + r.clase : '');
-      calculo.replaceChildren.apply(calculo, [el('span', { textContent: r.texto })]
-        .concat(r.valor ? [el('strong', { textContent: r.valor })] : []));
+  // Guidance (S13): the first unfinished step pulses, finished ones turn green, Guardar lights up when ready.
+  function guia(pasos, boton, extra) {
+    return () => {
+      const lista = pasos();
+      const hechos = lista.map((p) => p.hecho());
+      const pendiente = hechos.indexOf(false);
+      lista.forEach((p, i) => {
+        p.caja.classList.toggle('paso-hecho', hechos[i]);
+        p.caja.classList.toggle('paso-siguiente', i === pendiente);
+      });
+      const listo = pendiente === -1 && (!extra || extra());
+      boton.disabled = !listo;
+      boton.classList.toggle('lista', listo);
     };
-    actualizarCalculo();
-    form.oninput = actualizarCalculo;
+  }
 
+  function calculoFilas(nodo, filas) {
+    nodo.replaceChildren.apply(nodo, filas.map((f) => el('div', { className: 'calculo-fila' + (f.clase ? ' ' + f.clase : '') },
+      [el('span', { textContent: f.texto })].concat(f.valor ? [el('strong', { textContent: f.valor })] : []))));
+  }
+
+  // Common frame: title, content, sticky Guardar. `guardar` does the API call; a failure keeps what she typed.
+  function montar(titulo, textoBoton, contenido, guardar) {
+    const form = $('#form-registro');
+    $('#form-titulo').textContent = titulo;
+    const boton = el('button', { type: 'submit', className: 'btn btn-primario btn-bloque btn-guardar', textContent: textoBoton });
+    boton.disabled = true;
+    form.replaceChildren.apply(form, contenido.concat([el('div', { className: 'form-pie' }, [boton])]));
+    form.oninput = null;
     form.onsubmit = async (ev) => {
       ev.preventDefault();
-      const faltan = f.campos.filter((c) => c.requerido && !String(form.elements[c.id].value).trim());
-      if (faltan.length) {
-        faltan.forEach((c) => form.elements[c.id].setAttribute('aria-invalid', 'true'));
-        form.elements[faltan[0].id].focus();
-        return avisar('Completá: ' + faltan[0].etiqueta, true);
-      }
+      if (boton.disabled) return;
       boton.disabled = true;
       boton.textContent = 'Guardando…';
       try {
-        const r = await api({ accion: 'guardar', tipo: tipo, datos: valores() });
-        datos[tipo].push(r.registro);
-        ir('inicio');
-        exito(f.listo, lineasGuardado(tipo, r.registro));
+        await guardar();
       } catch (e) {
-        avisar(e.message + ' No se guardó.', true); // keeps what she typed
-        boton.disabled = false;
-        boton.textContent = f.boton;
+        avisar(e.message + ' No se guardó.', true);
+        boton.textContent = textoBoton;
+        if (form.oninput) form.oninput();
       }
     };
+    return { form: form, boton: boton };
+  }
+
+  const campoFecha = () => el('input', { id: 'campo-fecha', className: 'input', type: 'date', value: L.hoyISO() });
+  function detallesFecha(extra) {
+    const f = campoFecha();
+    const mas = el('details', { className: 'mas' }, [el('summary', { textContent: 'Más detalles' })]);
+    (extra || []).forEach((x) => mas.append(x));
+    mas.append(el('div', { className: 'campo' }, [el('label', { htmlFor: 'campo-fecha', textContent: 'Fecha' }), f]));
+    return { mas: mas, fecha: f };
+  }
+
+  function abrirFormulario(tipo) {
+    if (tipo === 'compras') formCompra();
+    else if (tipo === 'ventas') formVenta();
+    else formGasto();
     ir('form');
-    form.querySelector('input:not([type=hidden])').focus();
+    const primero = $('#form-registro').querySelector('input:not([type=hidden]):not([type=date]), .producto-chip:not(:disabled)');
+    if (primero) primero.focus();
+  }
+
+  // ---------- form: compra (S12 / S13) ----------
+
+  function formCompra() {
+    const est = { linea: '', tallas: [], editado: 'precio' }; // editado: which of precio/total she typed last
+    const productos = L.inventario(datos);
+
+    const prenda = inputTexto('c-prenda', 'Ej: Pantalón');
+    prenda.setAttribute('list', 'sugerencias-prenda');
+    const sugerencias = el('datalist', { id: 'sugerencias-prenda' },
+      productos.map((p) => el('option', { value: p.nombre })));
+    const pPrenda = paso('¿Qué compraste?', [prenda, sugerencias],
+      { para: 'c-prenda', hecho: () => prenda.value.trim() !== '' });
+
+    // línea
+    const botonesLinea = [['nino', 'Niño', '6 a 16'], ['adulto', 'Adulto', 'S M L XL']].map((l) => {
+      const b = el('button', { type: 'button', className: 'linea-btn' }, [
+        el('strong', { textContent: l[1] }), el('small', { textContent: l[2] })]);
+      b.dataset.v = l[0];
+      b.addEventListener('click', () => { elegirLinea(l[0]); actualizar(); });
+      return b;
+    });
+    const pLinea = paso('¿Para quién es?', [el('div', { className: 'lineas' }, botonesLinea)], { hecho: () => est.linea !== '' });
+
+    // tallas
+    const caja = el('div', { className: 'tallas' });
+    const nota = el('p', { className: 'nota-vacia', textContent: 'Elegí Niño o Adulto para ver las tallas, o tocá “otra”.' });
+    const lista = el('ul', { className: 'tallas-lista' });
+    const total = el('p', { className: 'tallas-total' });
+    total.setAttribute('aria-live', 'polite');
+    let botonesBase = [];
+
+    const buscarTalla = (t) => est.tallas.find((x) => x.talla.toLowerCase() === t.toLowerCase());
+    const unidades = () => est.tallas.reduce((s, x) => s + Math.max(0, x.cantidad), 0);
+
+    const otraBoton = el('button', { type: 'button', className: 'talla-base talla-otra' }, [icono('mas'), 'otra']);
+    otraBoton.setAttribute('aria-expanded', 'false');
+    const otraInput = inputTexto('c-otra-talla', 'Ej: 18, XXL', 15);
+    otraInput.setAttribute('aria-label', 'Escribí la otra talla');
+    otraInput.setAttribute('autocapitalize', 'characters');
+    const otraAgregar = el('button', { type: 'button', className: 'btn btn-secundario', textContent: 'Agregar' });
+    const otraFila = el('div', { className: 'otra-fila', hidden: true }, [otraInput, otraAgregar]);
+
+    function foco(talla, op) {
+      const b = Array.from(lista.querySelectorAll('button')).find((x) => x.dataset.t === talla && x.dataset.op === op);
+      if (b) b.focus();
+    }
+
+    function sumar(talla, n) {
+      let x = buscarTalla(talla);
+      if (!x) {
+        if (est.tallas.length >= 30) return avisar('Máximo 30 tallas por compra', true);
+        x = { talla: talla, cantidad: 0 };
+        est.tallas.push(x);
+      }
+      x.cantidad += n;
+      if (x.cantidad <= 0) est.tallas.splice(est.tallas.indexOf(x), 1);
+      pintarLista();
+      actualizar();
+      if (x.cantidad > 0) foco(x.talla, n > 0 ? 'mas' : 'menos');
+    }
+
+    function pintarLista() {
+      est.tallas = ordenarPorTalla(est.tallas);
+      lista.replaceChildren.apply(lista, est.tallas.map((x) => {
+        const menos = el('button', { type: 'button', className: 'stepper' }, [icono('menos')]);
+        const mas = el('button', { type: 'button', className: 'stepper stepper-mas' }, [icono('mas')]);
+        menos.setAttribute('aria-label', 'Quitar una de la talla ' + x.talla);
+        mas.setAttribute('aria-label', 'Agregar una de la talla ' + x.talla);
+        menos.dataset.t = mas.dataset.t = x.talla;
+        menos.dataset.op = 'menos';
+        mas.dataset.op = 'mas';
+        menos.addEventListener('click', () => sumar(x.talla, -1));
+        mas.addEventListener('click', () => sumar(x.talla, 1));
+        const cantidad = inputNumerico('', false, '0');
+        cantidad.value = String(x.cantidad);
+        cantidad.setAttribute('aria-label', 'Cantidad de la talla ' + x.talla);
+        cantidad.addEventListener('input', () => { x.cantidad = parseInt(cantidad.value, 10) || 0; actualizar(); });
+        cantidad.addEventListener('change', () => {
+          if (x.cantidad <= 0) { est.tallas.splice(est.tallas.indexOf(x), 1); pintarLista(); }
+          else cantidad.value = String(x.cantidad);
+          actualizar();
+        });
+        return el('li', { className: 'talla-fila' }, [el('strong', { textContent: 'Talla ' + x.talla }), menos, cantidad, mas]);
+      }));
+    }
+
+    function pintarBase() {
+      botonesBase = (TALLAS_LINEA[est.linea] || []).map((t) => {
+        const insignia = el('span', { className: 'insignia', hidden: true });
+        const b = el('button', { type: 'button', className: 'talla-base' }, [t, insignia]);
+        b.dataset.t = t;
+        b.addEventListener('click', () => sumar(t, 1));
+        return b;
+      });
+      caja.replaceChildren.apply(caja, botonesBase.concat([otraBoton]));
+      nota.hidden = est.linea !== '';
+    }
+
+    function elegirLinea(v) {
+      if (est.linea === v) return;
+      est.linea = v;
+      pintarBase();
+    }
+
+    function agregarOtra() {
+      const t = otraInput.value.trim();
+      if (!t) return otraInput.focus();
+      sumar(t.toUpperCase(), 1);
+      otraInput.value = '';
+      otraInput.focus();
+    }
+    otraBoton.addEventListener('click', () => {
+      otraFila.hidden = !otraFila.hidden;
+      otraBoton.setAttribute('aria-expanded', String(!otraFila.hidden));
+      if (!otraFila.hidden) otraInput.focus();
+    });
+    otraAgregar.addEventListener('click', agregarOtra);
+    otraInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); agregarOtra(); } });
+
+    const pTallas = paso('¿Qué tallas y cuántas?', [caja, nota, otraFila, lista, total], { hecho: () => unidades() > 0 });
+
+    // precio por prenda ⇄ total pagado
+    const precio = inputNumerico('c-precio', true, '0.00');
+    const pagado = inputNumerico('c-total', true, '0.00');
+    precio.addEventListener('input', () => { est.editado = 'precio'; });
+    pagado.addEventListener('input', () => { est.editado = 'total'; });
+    const columna = (txt, id, input) => el('div', {}, [el('label', { htmlFor: id, textContent: txt }), conMoneda(input)]);
+    const pPrecio = paso('¿Cuánto pagaste?', [
+      el('div', { className: 'paso-doble' }, [columna('Precio por prenda', 'c-precio', precio), columna('Total pagado', 'c-total', pagado)]),
+      el('p', { className: 'nota-vacia', textContent: 'Escribí uno y el otro se calcula solo.' }),
+    ], { hecho: () => numero(est.editado === 'precio' ? precio.value : pagado.value) > 0 });
+
+    const calculo = el('div', { className: 'calculo' });
+    calculo.setAttribute('aria-live', 'polite');
+    const det = detallesFecha();
+
+    const fmt = (n) => String(redondear(n));
+    function actualizar() {
+      botonesLinea.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === est.linea)));
+      botonesBase.forEach((b) => {
+        const x = buscarTalla(b.dataset.t);
+        const n = x ? x.cantidad : 0;
+        b.classList.toggle('activa', n > 0);
+        b.lastChild.hidden = n <= 0;
+        b.lastChild.textContent = String(n);
+        b.setAttribute('aria-label', 'Talla ' + b.dataset.t + (n > 0 ? ', ' + n + ' agregadas' : '') + '. Tocá para sumar una');
+      });
+      const u = unidades();
+      total.textContent = u > 0 ? 'Total: ' + plural(u, 'prenda', 'prendas') : 'Tocá una talla para sumar una prenda.';
+      if (est.editado === 'precio') {
+        const p = numero(precio.value);
+        pagado.value = p > 0 && u > 0 ? fmt(p * u) : '';
+      } else {
+        const t = numero(pagado.value);
+        precio.value = t > 0 && u > 0 ? fmt(t / u) : '';
+      }
+      const p = numero(precio.value);
+      const t = numero(pagado.value);
+      calculoFilas(calculo, u > 0 && t > 0
+        ? [{ texto: plural(u, 'prenda', 'prendas') + ' · ' + dinero(p) + ' c/u', valor: dinero(t), clase: 'listo' }]
+        : [{ texto: 'Te calculo el total y cuánto costó cada una' }]);
+      refrescarGuia();
+    }
+
+    const marco = montar('Nueva compra', 'Guardar compra',
+      [pPrenda.caja, pLinea.caja, pTallas.caja, pPrecio.caja, calculo, det.mas],
+      async () => {
+        const items = est.tallas.filter((x) => x.cantidad > 0).map((x) => ({ talla: x.talla, cantidad: x.cantidad }));
+        const d = { fecha: det.fecha.value || L.hoyISO(), prenda: prenda.value.trim(), linea: est.linea, tallas: items };
+        if (est.editado === 'precio') d.precio_unitario = numero(precio.value);
+        else d.total = numero(pagado.value);
+        const r = await api({ accion: 'guardar', tipo: 'compras', datos: d });
+        const filas = r.registros || [];
+        filas.forEach((x) => datos.compras.push(x));
+        const suma = filas.reduce((s, x) => s + (Number(x.total) || 0), 0);
+        ir('inicio');
+        exito('Compra guardada', [
+          { texto: d.prenda + ' · ' + plural(unidades(), 'prenda', 'prendas') + ' · ' + dinero(suma) },
+          { texto: resumenTallas(items) },
+        ]);
+      });
+    const refrescarGuia = guia(() => [pPrenda, pLinea, pTallas, pPrecio], marco.boton);
+
+    // a known product brings its línea along
+    prenda.addEventListener('input', () => {
+      const p = est.linea === '' && productos.find((x) => x.clave === L.claveProducto(prenda.value));
+      if (p && TALLAS_LINEA[p.linea]) elegirLinea(p.linea);
+    });
+    pintarBase();
+    marco.form.oninput = actualizar;
+    actualizar();
+  }
+
+  // ---------- form: venta (S17) ----------
+
+  function formVenta() {
+    const inventario = L.inventario(datos);
+    const productos = inventario.filter((p) => p.stock > 0).concat(inventario.filter((p) => p.stock <= 0));
+    const est = { prod: null, talla: '', otro: inventario.length === 0, metodo: '' };
+
+    // 1. product: chips from the inventory (agotados disabled) + "Otro producto"
+    const chips = el('div', { className: 'producto-chips' });
+    const nota = el('p', { className: 'nota-vacia', textContent: 'Todavía no hay compras anotadas: escribí la prenda a mano.', hidden: inventario.length > 0 });
+    const pProducto = paso('¿Qué vendiste?', [chips, nota], { hecho: () => est.otro || est.prod !== null });
+
+    // 2a. size (list products): buttons show the units left
+    const tallasCaja = el('div', { className: 'talla-btns' });
+    const pTalla = paso('¿Qué talla?', [tallasCaja], { hecho: () => est.talla !== '' });
+
+    // 2b. "Otro producto": free text, optional size and cost
+    const prendaLibre = inputTexto('v-prenda', 'Ej: Polo, Jean, Vestido');
+    prendaLibre.setAttribute('list', 'sugerencias-venta');
+    const sugerencias = el('datalist', { id: 'sugerencias-venta' }, prendasConocidas().map((p) => el('option', { value: p })));
+    const pPrendaLibre = paso('¿Qué prenda es?', [prendaLibre, sugerencias], { para: 'v-prenda', hecho: () => prendaLibre.value.trim() !== '' });
+    const tallaLibre = inputTexto('v-talla', 'Ej: M, 38', 15);
+    const pTallaLibre = paso('Talla', [tallaLibre, atajos(TALLAS, tallaLibre)], { para: 'v-talla', opcional: 'opcional' });
+    const costoLibre = inputNumerico('v-costo', true, '0.00');
+    const pCostoLibre = paso('¿Cuánto te costó?', [conMoneda(costoLibre)], { para: 'v-costo', opcional: 'si sabés' });
+    const libres = [pPrendaLibre, pTallaLibre, pCostoLibre];
+
+    // 3. price
+    const precio = inputNumerico('v-precio', true, '0.00');
+    const pPrecio = paso('¿A cuánto la vendiste?', [conMoneda(precio)], { para: 'v-precio', hecho: () => numero(precio.value) > 0 });
+
+    // optional: how she was paid, more details
+    const pPago = paso('¿Cómo te pagaron?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { est.metodo = v; })], { opcional: 'opcional' });
+    const tipoLibre = inputTexto('v-tipo', 'Ej: Polo, Jean, Vestido');
+    const campoTipo = el('div', { className: 'campo' }, [el('label', { htmlFor: 'v-tipo', textContent: 'Tipo de prenda' }), tipoLibre]);
+    const det = detallesFecha([campoTipo]);
+
+    const calculo = el('div', { className: 'calculo' });
+    calculo.setAttribute('aria-live', 'polite');
+
+    const costoLista = () => (est.prod && est.talla ? L.costoDe(datos, est.prod.nombre, est.talla) : null);
+    const textoCosto = () => costoLibre.value.trim();
+    const costoLibreValido = () => textoCosto() === '' || numero(textoCosto()) >= 0;
+
+    function pintarChips() {
+      const otro = el('button', { type: 'button', className: 'producto-chip producto-otro' }, [
+        el('strong', { textContent: 'Otro producto' }), el('small', { textContent: 'Escribirlo a mano' })]);
+      otro.setAttribute('aria-pressed', String(est.otro));
+      otro.addEventListener('click', () => { est.otro = true; est.prod = null; est.talla = ''; actualizar(); });
+      chips.replaceChildren.apply(chips, productos.map((p) => {
+        const b = el('button', { type: 'button', className: 'producto-chip' }, [
+          el('strong', { textContent: p.nombre }),
+          el('small', { textContent: p.stock > 0 ? plural(p.stock, 'unidad', 'unidades') : 'Agotado' })]);
+        b.disabled = p.stock <= 0;
+        b.setAttribute('aria-pressed', String(est.prod === p));
+        b.addEventListener('click', () => { est.prod = p; est.otro = false; est.talla = ''; actualizar(); });
+        return b;
+      }).concat([otro]));
+    }
+
+    function pintarTallas() {
+      tallasCaja.replaceChildren.apply(tallasCaja, (est.prod ? est.prod.tallas : []).map((t) => {
+        const b = el('button', { type: 'button', className: 'talla-btn' }, [
+          el('strong', { textContent: t.talla }),
+          el('small', { textContent: t.stock > 0 ? 'quedan ' + t.stock : 'agotada' })]);
+        b.disabled = t.stock <= 0;
+        b.setAttribute('aria-pressed', String(est.talla === t.talla));
+        b.addEventListener('click', () => { est.talla = t.talla; actualizar(); });
+        return b;
+      }));
+    }
+
+    function actualizar() {
+      pintarChips();
+      pintarTallas();
+      pTalla.caja.hidden = est.otro || !est.prod;
+      libres.forEach((p) => { p.caja.hidden = !est.otro; });
+      campoTipo.hidden = !est.otro;
+      pPrecio.caja.hidden = !est.otro && !est.talla;
+
+      const p = numero(precio.value);
+      const costo = est.otro ? (textoCosto() === '' ? null : numero(textoCosto())) : costoLista();
+      const filas = [];
+      if (!est.otro && est.talla) {
+        filas.push(costo == null ? { texto: 'Sin costo registrado' } : { texto: 'Te costó', valor: dinero(costo) });
+      }
+      if (isFinite(p) && costo != null && isFinite(costo)) {
+        const g = p - costo;
+        filas.push({ texto: 'Ganancia', valor: dinero(g), clase: g < 0 ? 'perdida' : 'listo' });
+      }
+      if (!filas.length) filas.push({ texto: est.otro ? 'La ganancia se calcula sola si anotás el costo' : 'La ganancia se calcula sola' });
+      calculoFilas(calculo, filas);
+      calculo.hidden = pPrecio.caja.hidden;
+      costoLibre.setAttribute('aria-invalid', String(!costoLibreValido()));
+      refrescarGuia();
+    }
+
+    const marco = montar('Nueva venta', 'Guardar venta',
+      [pProducto.caja, pTalla.caja].concat(libres.map((p) => p.caja), [pPrecio.caja, pPago.caja, calculo, det.mas]),
+      async () => {
+        const d = { fecha: det.fecha.value || L.hoyISO(), precio: numero(precio.value), metodo_pago: est.metodo };
+        if (est.otro) {
+          d.prenda = prendaLibre.value.trim();
+          d.talla = tallaLibre.value.trim();
+          d.tipo = tipoLibre.value.trim();
+          if (textoCosto() !== '') d.costo = numero(textoCosto());
+        } else {
+          d.prenda = est.prod.nombre;
+          d.talla = est.talla;
+          const costo = costoLista();
+          if (costo != null) d.costo = costo;
+        }
+        const r = await api({ accion: 'guardar', tipo: 'ventas', datos: d });
+        datos.ventas.push(r.registro);
+        ir('inicio');
+        exito('Venta guardada', lineasGuardado('ventas', r.registro));
+      });
+    const refrescarGuia = guia(() => [pProducto].concat(est.otro ? [pPrendaLibre] : [pTalla], [pPrecio]),
+      marco.boton, () => !est.otro || costoLibreValido());
+    marco.form.oninput = actualizar;
+    actualizar();
+  }
+
+  // ---------- form: gasto ----------
+
+  function formGasto() {
+    const concepto = inputTexto('g-concepto', 'Ej: Pasaje');
+    const pConcepto = paso('¿En qué gastaste?', [concepto, atajos(['Pasaje', 'Menú'], concepto)],
+      { para: 'g-concepto', hecho: () => concepto.value.trim() !== '' });
+    const monto = inputNumerico('g-monto', true, '0.00');
+    const pMonto = paso('¿Cuánto?', [conMoneda(monto)], { para: 'g-monto', hecho: () => numero(monto.value) > 0 });
+    let metodo = '';
+    const pPago = paso('¿Cómo pagaste?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { metodo = v; })], { opcional: 'opcional' });
+    const det = detallesFecha();
+
+    const marco = montar('Nuevo gasto', 'Guardar gasto', [pConcepto.caja, pMonto.caja, pPago.caja, det.mas], async () => {
+      const d = { fecha: det.fecha.value || L.hoyISO(), concepto: concepto.value.trim(), monto: numero(monto.value), metodo_pago: metodo };
+      const r = await api({ accion: 'guardar', tipo: 'gastos', datos: d });
+      datos.gastos.push(r.registro);
+      ir('inicio');
+      exito('Gasto guardado', lineasGuardado('gastos', r.registro));
+    });
+    const refrescarGuia = guia(() => [pConcepto, pMonto], marco.boton);
+    marco.form.oninput = refrescarGuia;
+    refrescarGuia();
   }
 
   // ---------- session ----------
@@ -694,6 +1148,7 @@
     pintarResumen();
   }));
   $$('#filtros button').forEach((b) => b.addEventListener('click', () => elegirFiltro(b.dataset.filtro)));
+  $('#buscar-producto').addEventListener('input', pintarProductos);
   $('#actualizar').addEventListener('click', cargar);
   $('#salir').addEventListener('click', salir);
   $('#exito').addEventListener('click', cerrarExito);
