@@ -69,7 +69,7 @@
       <!-- Formulario -->
       <section id="vista-form" class="vista vista-form" hidden>
         <div class="form-cabecera">
-          <button type="button" class="btn-icono" data-ir="inicio" aria-label="Volver" data-icono="atras"></button>
+          <button type="button" id="form-volver" class="btn-icono" data-ir="inicio" aria-label="Volver" data-icono="atras"></button>
           <h2 id="form-titulo"></h2>
         </div>
         <form id="form-registro" novalidate></form>
@@ -135,12 +135,12 @@
 
   <dialog id="confirmar" class="dialogo">
     <form method="dialog">
-      <div class="dialogo-icono" data-icono="basura"></div>
+      <div id="confirmar-icono" class="dialogo-icono" data-icono="basura"></div>
       <h2 id="confirmar-titulo"></h2>
       <p id="confirmar-texto"></p>
       <div class="dialogo-botones">
         <button value="no" class="btn btn-secundario">Cancelar</button>
-        <button value="si" class="btn btn-peligro">Borrar</button>
+        <button id="confirmar-si" value="si" class="btn btn-peligro">Borrar</button>
       </div>
     </form>
   </dialog>

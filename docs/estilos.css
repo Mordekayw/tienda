@@ -649,3 +649,24 @@ body {
   .cal-celda { animation: celda .35s ease-out backwards; }
   @keyframes celda { from { opacity: 0; transform: scale(.85); } }
 }
+
+/* ---------- S22: editar, deshacer, cambiar nombre, avisos de precio ---------- */
+.mov-acciones { display: flex; margin-right: -8px; }
+.mov-editar { width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--texto-3); display: grid; place-items: center; transition: transform .1s, background .15s, color .15s; }
+.mov-editar:hover, .mov-editar:focus-visible { background: var(--marca-suave); color: var(--marca-texto); }
+.mov-editar:active { transform: scale(.94); }
+.mov-editar svg { width: 20px; height: 20px; }
+.mov-acciones .mov-borrar { margin-right: 0; }
+@media (max-width: 440px) { /* name + amount + two buttons do not fit on one line: buttons go below */
+  .mov { flex-wrap: wrap; }
+  .mov-acciones { flex-basis: 100%; justify-content: flex-end; margin: -8px -8px -6px 0; }
+}
+.exito-deshacer { margin-top: 18px; min-height: 48px; width: 100%; }
+.ficha-renombrar { min-height: 48px; font-size: 16px; margin: 6px 0 12px; }
+.ficha-renombrar svg { width: 20px; height: 20px; }
+.dialogo-icono-suave { background: var(--marca-suave); color: var(--marca-texto); }
+.producto-chips + .nota-vacia + .input { margin-top: 10px; }
+.input.inusual { border-color: var(--gasto); background: #fff8ec; }
+.input.inusual:focus { border-color: var(--gasto); box-shadow: 0 0 0 4px var(--gasto-suave); }
+.aviso-precio { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--gasto-texto); font-weight: 800; }
+.aviso-precio svg { width: 22px; height: 22px; }

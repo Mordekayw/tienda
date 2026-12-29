@@ -32,6 +32,11 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - S20 Capital: "que haya un apartado para ver si recuperaste el capital que invertiste y cual es la ganancia total". All-time card "Tu capital" in Resumen: invertido = Σ compras total; volvió = Σ ventas precio (cash in); progress ring recuperado% = min(vendido/invertido,1); text state "Te falta S/ X para recuperar" or "¡Recuperaste tu capital!" (+ S/ extra above it); ganancia total = Σ ganancia de ventas − Σ gastos (with note when ventas sin costo exist); mercadería que te queda valued at cost (Σ stock × costo from inventario). Pure function `capital(datos)` in docs/logica.js → {invertido, vendido, recuperado, falta, extra, porcentaje (0..100, integer), gananciaVentas, gastos, gananciaTotal, sinCosto, stockValor}; invertido 0 → porcentaje 0, falta 0.
 - S21 Resumen layout: "en el apartado de resumen reorganiza todo denuevo que sea mejor a la vista y no uses grafico de barras otro mas agradable porfa". Order: period segmented control → period hero (Te queda) → 2×2 KPI tiles (Vendido, Ganancia, Gastos, Prendas vendidas) → "Tu capital" (S20, all-time, labelled as such) → "Cómo van tus ventas" smooth area/line chart (SVG curve + gradient fill, tap a point shows its values; same series as S11a) → "Cómo te pagan" donut chart with legend → "Lo que más se vende" ranked list (1–5 with colored rank badges and soft progress pills) → "Mercadería comprada". No bar charts anywhere.
 - S9 Profit rule: daily net = sum of sale profits − gastos; compras are not subtracted (inventory investment shown separately).
+- S22 Error correction: "se que mi madre de equivocas en poner precio o nombre o talla etc, para no ser tan engorroso todo" → "realiza los 4 puntos":
+  - S22a Undo: after saving a venta/compra/gasto the success popup shows "Deshacer" for ~10 s; tapping it deletes that record (compra: its grupo) and reopens the same form prefilled with what was typed so she can fix it. Popup stays until 10 s or tap (no 1.8 s auto-close while Deshacer is offered).
+  - S22b Edit: ✏️ button on each record in Historial and in the product ficha opens the same form prefilled (venta: product/size/price/cost/payment/date; compra: product, línea, sizes+quantities, precio por prenda; gasto: concepto/monto/payment/date); saving replaces the record (C3). Stock, profit, capital recalc from data.
+  - S22c Rename product: in the ficha "✏️ Cambiar nombre" renames the product in all its compras and ventas at once (C3 renombrar); confirmation shows old → new.
+  - S22d Prevention: in Compra, existing products appear as tappable chips (typing only for a new one; tapping fills prenda and línea). Price warning: when a venta price is unusual for that product (L.precioInusual) the price field turns orange with "¿Seguro?" — never blocks saving. Selling below cost keeps the existing red loss state. No "¿Confirmás?" dialog before saving.
 
 ## Tasks
 
@@ -43,6 +48,8 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - T6 S12,S15,S16,S17 — backend multi-size purchases + logica stock/history (contract C1/C2) + tests — worker A — commit: 83799a1
 - T7 S12–S18 — UI: forms, Productos, ficha, Inicio, theme (uses contract C2) — worker B — commit: 67585be
 - T8 S19–S21 — hero color, capital card + logic, Resumen redesign without bars — worker — commit: 621588d
+- T9 S22 — backend editar/renombrar + logica precioInusual (C3/C4) + tests — worker A — commit: pending
+- T10 S22 — UI undo, edit, rename, chips, price warning (uses C3/C4) — worker B — commit: pending
 - T4 S10,S1-S6 — redesign `docs/` UI + Efectivo/Yape — inline — commit: ea400a5
 
 ## Contracts (T6/T7)
@@ -57,6 +64,11 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
   - `historial(datos)` → as before, but compras rows sharing grupo merge into one entry {tipo_registro:'compras', id: grupo, grupo, fecha, prenda, linea, tallas:[{talla, cantidad}] (ordenarTallas), cantidad: Σ, total: Σ, costo_unitario, creado}.
   - `historialProducto(datos, clave)` → historial entries (ventas and merged compras) of that product.
   - `resumen` unchanged.
+- C3 Backend (add to Code.gs; PIN, lock, validation, plain-text cells as today; rejected input writes nothing):
+  - `editar` tipo ventas|gastos, id=<row id>, datos as for guardar → validate with the same rules, overwrite that row in place keeping id and creado → {ok, registro}. Unknown id → 'No se encontró el registro'.
+  - `editar` tipo compras, id=<grupo>, datos in C1 shape → validate like guardar compras; replace all rows of that grupo with the new rows (same grupo, original creado) → {ok, grupo, registros}. Unknown grupo → 'No se encontró el registro'.
+  - `renombrar` datos {de, a}: `a` required text ≤60 (same texto rules); every Compras and Ventas row whose claveProducto(prenda) equals claveProducto(de) gets prenda = a → {ok, cambiados: <rows changed>}. None matched → 'No se encontró el producto'. Implement claveProducto equivalently in Code.gs (trim, lowercase, collapse spaces).
+- C4 docs/logica.js: `precioInusual(datos, nombre, precio)` → true when the product (claveProducto) has ≥3 past ventas with precio and the new precio is > 2.5× or < 0.4× their median; false otherwise (also for empty/invalid precio).
 
 ## Log
 
@@ -73,4 +85,5 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - L12 (user): "los colores lo veo muy simple , mejora el efecto de los colores de los cuadros etc" → depth layer 770c2a6.
 - L13 (user): "listo el color de Te queda hoy cambialo por otro color mas agradable y confortante, ademas de que haya un apartado para ver si recuperaste el capital que invertiste y cual es la ganancia total , en el apartado de resumen reorganiza todo denuevo que sea mejor a la vista y no uses grafico de barras otro mas agradable porfa"
 - L14 (user): "lo de como van tus ventas cambiemos de grafico se ve feo ademas del color vendido en rojo no cuadra , opciones de grafico, ademas de que en productos los productos agotados se oculten y que solo aparezcan los que hay unidades , y que en inicio "se estan acabando" eliminalo"; chose "Calendario de colores" and Vendido "Azul suave" (ganancia verde). Done: 839558f (hide sold-out, remove alerts), calendar commit after it.
+- L15 (user): "realiza los 4 puntos" (undo, edit, rename, prevention) after asking for a recommendation: "se que mi madre de equivocas en poner precio o nombre o talla etc, para no ser tan engorroso todo". Project now lives in proy_m/tienda (GitHub Mordekayw/tienda, Pages live at https://mordekayw.github.io/tienda/).
 - L9 (user): "tambien apuedes aumentar graficos simples o algo que ayude visualmente o mas cosas ,ventanas emergentes, animaiones etc  que sea agradable"

@@ -15,6 +15,7 @@
   let filtro = 'todo';
   let vistaActual = 'inicio';
   let fichaClave = '';
+  let volverA = 'inicio'; // where the form's back button / a finished edit returns to
   let ultimoNeto = {}; // last amount shown in each hero, so the next one counts from it
 
   // ---------- icons (Lucide paths; constant markup only, never user data) ----------
@@ -31,6 +32,7 @@
     mas: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     menos: '<path d="M5 12h14"/>',
     basura: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    lapiz: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
     atras: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
     alerta: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
@@ -121,15 +123,34 @@
   }
 
   // Animated "saved" popup; closes by itself after ~1.8s or on tap.
-  function exito(titulo, lineas) {
+  // With `deshacer` (S22a) it shows a "Deshacer" button and stays 10 s instead.
+  function exito(titulo, lineas, deshacer) {
     const caja = $('#exito');
-    caja.replaceChildren(el('div', { className: 'exito-tarjeta' }, [
+    const tarjeta = el('div', { className: 'exito-tarjeta' }, [
       el('div', { className: 'exito-icono' }, [icono('exito')]),
       el('h2', { textContent: titulo }),
-    ].concat(lineas.map((l) => el('p', { className: l.clase || '', textContent: l.texto })))));
+    ].concat(lineas.map((l) => el('p', { className: l.clase || '', textContent: l.texto }))));
+    if (deshacer) {
+      const b = el('button', { type: 'button', className: 'btn btn-secundario exito-deshacer', textContent: 'Deshacer' });
+      b.addEventListener('click', async (ev) => {
+        ev.stopPropagation(); // the card button must not also count as "tap to close"
+        clearTimeout(temporizadorExito);
+        b.disabled = true;
+        b.textContent = 'Deshaciendo…';
+        try {
+          await deshacer();
+          cerrarExito();
+        } catch (e) {
+          cerrarExito();
+          avisar(e.message + ' No se deshizo: el registro sigue guardado.', true);
+        }
+      });
+      tarjeta.append(b);
+    }
+    caja.replaceChildren(tarjeta);
     caja.hidden = false;
     clearTimeout(temporizadorExito);
-    temporizadorExito = setTimeout(cerrarExito, 1800);
+    temporizadorExito = setTimeout(cerrarExito, deshacer ? 10000 : 1800);
   }
 
   function lineasGuardado(tipo, x) {
@@ -141,10 +162,16 @@
     return [{ texto: x.concepto + ' · ' + dinero(x.monto) }];
   }
 
-  function confirmar(titulo, texto) {
+  // `o` changes the look for non-delete questions (rename): { boton, clase, icono }.
+  function confirmar(titulo, texto, o) {
+    o = Object.assign({ boton: 'Borrar', clase: 'btn btn-peligro', icono: 'basura' }, o);
     const d = $('#confirmar');
     $('#confirmar-titulo').textContent = titulo;
     $('#confirmar-texto').textContent = texto;
+    $('#confirmar-si').textContent = o.boton;
+    $('#confirmar-si').className = o.clase;
+    $('#confirmar-icono').replaceChildren(icono(o.icono));
+    $('#confirmar-icono').classList.toggle('dialogo-icono-suave', o.icono !== 'basura');
     d.returnValue = '';
     d.showModal();
     return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'si'), { once: true }));
@@ -253,18 +280,29 @@
 
   const NOMBRE_TIPO = { ventas: 'la venta', compras: 'la compra', gastos: 'el gasto' };
 
-  function movimiento(x, borrable, i) {
+  // `acciones`: { editar, borrar } show the ✏️ / 🗑️ buttons (aria-labelled, 44px targets).
+  function movimiento(x, acciones, i) {
     const d = describir(x);
     const hijos = [
       el('span', { className: 'mov-icono' }, [icono(d.icono)]),
       el('div', { className: 'mov-texto' }, [el('strong', { textContent: d.titulo }), el('small', { textContent: d.detalle })]),
       el('div', { className: 'mov-monto' }, [el('strong', { textContent: d.monto }), d.extra ? el('small', { textContent: d.extra }) : null]),
     ];
-    if (borrable) {
-      const b = el('button', { type: 'button', className: 'mov-borrar' }, [icono('basura')]);
-      b.setAttribute('aria-label', 'Borrar ' + NOMBRE_TIPO[x.tipo_registro] + ' ' + d.titulo);
-      b.addEventListener('click', () => borrarRegistro(x, d));
-      hijos.push(b);
+    if (acciones) {
+      const botones = [];
+      if (acciones.editar) {
+        const e = el('button', { type: 'button', className: 'mov-editar' }, [icono('lapiz')]);
+        e.setAttribute('aria-label', 'Editar ' + NOMBRE_TIPO[x.tipo_registro] + ' ' + d.titulo);
+        e.addEventListener('click', () => editarRegistro(x));
+        botones.push(e);
+      }
+      if (acciones.borrar) {
+        const b = el('button', { type: 'button', className: 'mov-borrar' }, [icono('basura')]);
+        b.setAttribute('aria-label', 'Borrar ' + NOMBRE_TIPO[x.tipo_registro] + ' ' + d.titulo);
+        b.addEventListener('click', () => borrarRegistro(x, d));
+        botones.push(b);
+      }
+      hijos.push(el('div', { className: 'mov-acciones' }, botones));
     }
     const li = el('li', { className: 'mov mov-' + x.tipo_registro }, hijos);
     li.style.setProperty('--i', String(Math.min(i || 0, 8)));
@@ -370,11 +408,15 @@
       return destino.replaceChildren(estado('prenda', 'No encontré este producto', 'Volvé a Productos y elegí otro.'));
     }
     $('#ficha-titulo').textContent = p.nombre;
+    const renombrar = el('button', { type: 'button', className: 'btn btn-secundario ficha-renombrar' }, [icono('lapiz'), 'Cambiar nombre']);
+    renombrar.setAttribute('aria-label', 'Cambiar nombre de ' + p.nombre);
+    renombrar.addEventListener('click', () => abrirFormulario('renombrar', { clave: p.clave, nombre: p.nombre }));
     const cifra = (t, v, clase) => el('div', { className: 'ficha-cifra ' + clase }, [el('span', { textContent: t }), el('strong', { textContent: v })]);
     const movs = L.historialProducto(datos, fichaClave);
     destino.replaceChildren(
       el('p', { className: 'ficha-sub', textContent: (LINEA[p.linea] ? LINEA[p.linea] + ' · ' : '') +
         (p.stock <= 0 ? 'Agotado' : plural(p.stock, 'unidad', 'unidades') + ' en total') }),
+      renombrar,
       chipsTallas(p.tallas, true),
       el('div', { className: 'ficha-cifras' }, [
         cifra('Invertido', dinero(p.invertido), 'compra'),
@@ -383,7 +425,7 @@
       ]),
       el('h2', { className: 'seccion-titulo', textContent: 'Movimientos' }),
       movs.length
-        ? el('ul', { className: 'movs' }, movs.map((x, i) => movimiento(x, false, i)))
+        ? el('ul', { className: 'movs' }, movs.map((x, i) => movimiento(x, { editar: true }, i)))
         : estado('lista', 'Sin movimientos', 'Todavía no hay compras ni ventas de este producto.'));
   }
 
@@ -655,7 +697,7 @@
         lista = el('ul', { className: 'movs' });
         nodos.push(lista);
       }
-      lista.append(movimiento(x, true, n++));
+      lista.append(movimiento(x, { editar: true, borrar: true }, n++));
     });
     destino.replaceChildren.apply(destino, nodos);
   }
@@ -673,13 +715,70 @@
     if (!si) return;
     try {
       await api({ accion: 'borrar', tipo: x.tipo_registro, id: x.id }); // for compras, id is the whole grupo
-      datos[x.tipo_registro] = datos[x.tipo_registro].filter((y) =>
-        (x.tipo_registro === 'compras' ? (y.grupo || y.id) : y.id) !== x.id);
+      quitarLocal(x.tipo_registro, x.id);
       pintar();
       avisar('Borrado');
     } catch (e) {
       avisar(e.message, true);
     }
+  }
+
+  // Drops a record from local data (compras: id is the whole grupo).
+  function quitarLocal(tipo, id) {
+    datos[tipo] = datos[tipo].filter((y) => (tipo === 'compras' ? (y.grupo || y.id) : y.id) !== id);
+  }
+
+  // Form values that reopen a history entry for editing (S22b); compras use their per-prenda cost.
+  function prefillDe(x) {
+    if (x.tipo_registro !== 'compras') return x;
+    const tallas = x.tallas && x.tallas.length ? x.tallas : (x.talla ? [{ talla: x.talla, cantidad: x.cantidad }] : []);
+    return { fecha: x.fecha, prenda: x.prenda, linea: x.linea, tallas: tallas, precio_unitario: x.costo_unitario };
+  }
+
+  function editarRegistro(x) {
+    abrirFormulario(x.tipo_registro, { id: x.id, pre: prefillDe(x) });
+  }
+
+  // Save (new) or replace (edit, C3) a record.
+  function enviar(tipo, d, o) {
+    return o.id ? api({ accion: 'editar', tipo: tipo, id: o.id, datos: d })
+      : api({ accion: 'guardar', tipo: tipo, datos: d });
+  }
+
+  // Undo (S22a): delete what was just saved and reopen its form with the same values.
+  function deshacerGuardado(tipo, id, d) {
+    return async () => {
+      await api({ accion: 'borrar', tipo: tipo, id: id });
+      quitarLocal(tipo, id);
+      abrirFormulario(tipo, { pre: d });
+    };
+  }
+
+  // After a successful save/edit: update local data from the response, repaint, show the popup.
+  function terminar(tipo, r, d, o, titulo, lineas) {
+    if (o.id) {
+      if (tipo === 'compras') {
+        quitarLocal('compras', o.id);
+        datos.compras = datos.compras.concat(r.registros || []);
+      } else {
+        datos[tipo] = datos[tipo].map((y) => (y.id === o.id ? r.registro : y));
+      }
+      // a renamed product keeps its sheet open
+      if (volverA === 'ficha' && d.prenda && !L.inventario(datos).some((p) => p.clave === fichaClave)) fichaClave = L.claveProducto(d.prenda);
+      ir(volverA);
+      exito('Cambios guardados', lineas);
+      return;
+    }
+    let id;
+    if (tipo === 'compras') {
+      datos.compras = datos.compras.concat(r.registros || []);
+      id = r.grupo;
+    } else {
+      datos[tipo].push(r.registro);
+      id = r.registro.id;
+    }
+    ir('inicio');
+    exito(titulo, lineas, deshacerGuardado(tipo, id, d));
   }
 
   // ---------- forms: guided steps ----------
@@ -695,6 +794,8 @@
     const s = String(texto == null ? '' : texto).trim().replace(',', '.');
     return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
   }
+
+  const tieneNum = (v) => v != null && v !== '' && isFinite(Number(v));
 
   // Money / quantities: plain text field with a numeric keyboard (S14), junk characters dropped as she types.
   function inputNumerico(id, decimal, ayuda) {
@@ -723,10 +824,10 @@
     return Array.from(nombres).sort();
   }
 
-  function grupoOpciones(valores, input, alElegir) {
+  function grupoOpciones(valores, input, alElegir, inicial) {
     const botones = valores.map((v) => {
       const b = el('button', { type: 'button', textContent: v });
-      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-pressed', String(v === inicial));
       b.addEventListener('click', () => {
         const activo = b.getAttribute('aria-pressed') === 'true';
         botones.forEach((o) => o.setAttribute('aria-pressed', 'false'));
@@ -805,7 +906,11 @@
       boton.disabled = true;
       boton.textContent = 'Guardando…';
       try {
-        await guardar();
+        const seguir = await guardar();
+        if (seguir === false) { // she cancelled a confirmation: back to the form as it was
+          boton.textContent = textoBoton;
+          if (form.oninput) form.oninput();
+        }
       } catch (e) {
         avisar(e.message + ' No se guardó.', true);
         boton.textContent = textoBoton;
@@ -816,18 +921,27 @@
   }
 
   const campoFecha = () => el('input', { id: 'campo-fecha', className: 'input', type: 'date', value: L.hoyISO() });
-  function detallesFecha(extra) {
+  function detallesFecha(extra, pre) {
     const f = campoFecha();
     const mas = el('details', { className: 'mas' }, [el('summary', { textContent: 'Más detalles' })]);
+    if (pre && pre.fecha) { // a date other than today stays visible when editing
+      f.value = String(pre.fecha).slice(0, 10);
+      mas.open = f.value !== L.hoyISO();
+    }
     (extra || []).forEach((x) => mas.append(x));
     mas.append(el('div', { className: 'campo' }, [el('label', { htmlFor: 'campo-fecha', textContent: 'Fecha' }), f]));
     return { mas: mas, fecha: f };
   }
 
-  function abrirFormulario(tipo) {
-    if (tipo === 'compras') formCompra();
-    else if (tipo === 'ventas') formVenta();
-    else formGasto();
+  // `o`: { id, pre } edits record `id` with the form prefilled from `pre`; { pre } only prefills (undo).
+  function abrirFormulario(tipo, o) {
+    o = o || {};
+    volverA = o.id || tipo === 'renombrar' ? vistaActual : 'inicio';
+    $('#form-volver').dataset.ir = volverA;
+    if (tipo === 'compras') formCompra(o);
+    else if (tipo === 'ventas') formVenta(o);
+    else if (tipo === 'renombrar') formRenombrar(o);
+    else formGasto(o);
     ir('form');
     const primero = $('#form-registro').querySelector('input:not([type=hidden]):not([type=date]), .producto-chip:not(:disabled)');
     if (primero) primero.focus();
@@ -835,16 +949,35 @@
 
   // ---------- form: compra (S12 / S13) ----------
 
-  function formCompra() {
-    const est = { linea: '', tallas: [], editado: 'precio' }; // editado: which of precio/total she typed last
+  function formCompra(o) {
+    const pre = o.pre || null;
+    const est = { // editado: which of precio/total she typed last
+      linea: pre ? pre.linea || '' : '',
+      tallas: pre ? (pre.tallas || []).map((t) => ({ talla: String(t.talla), cantidad: Number(t.cantidad) || 0 })) : [],
+      editado: pre && pre.precio_unitario == null && pre.total != null ? 'total' : 'precio',
+    };
     const productos = L.inventario(datos);
 
     const prenda = inputTexto('c-prenda', 'Ej: Pantalón');
     prenda.setAttribute('list', 'sugerencias-prenda');
     const sugerencias = el('datalist', { id: 'sugerencias-prenda' },
       productos.map((p) => el('option', { value: p.nombre })));
-    const pPrenda = paso('¿Qué compraste?', [prenda, sugerencias],
-      { para: 'c-prenda', hecho: () => prenda.value.trim() !== '' });
+    // S22d: every known product (sold-out too) as a chip; tapping fills prenda + línea. Typing is for a new one.
+    const chipsPrenda = productos.map((p) => {
+      const b = el('button', { type: 'button', className: 'producto-chip' }, [
+        el('strong', { textContent: p.nombre }), el('small', { textContent: LINEA[p.linea] || '' })]);
+      b.addEventListener('click', () => {
+        prenda.value = p.nombre;
+        if (TALLAS_LINEA[p.linea]) elegirLinea(p.linea);
+        actualizar();
+      });
+      return b;
+    });
+    const pPrenda = paso('¿Qué compraste?', [
+      chipsPrenda.length ? el('div', { className: 'producto-chips' }, chipsPrenda) : null,
+      chipsPrenda.length ? el('p', { className: 'nota-vacia', textContent: 'Tocá uno que ya tenés o escribí uno nuevo.' }) : null,
+      prenda, sugerencias,
+    ], { para: 'c-prenda', hecho: () => prenda.value.trim() !== '' });
 
     // línea
     const botonesLinea = [['nino', 'Niño', '6 a 16'], ['adulto', 'Adulto', 'S M L XL']].map((l) => {
@@ -967,10 +1100,18 @@
 
     const calculo = el('div', { className: 'calculo' });
     calculo.setAttribute('aria-live', 'polite');
-    const det = detallesFecha();
+    const det = detallesFecha([], pre);
+
+    if (pre) {
+      prenda.value = pre.prenda || '';
+      if (pre.precio_unitario != null) precio.value = String(pre.precio_unitario);
+      else if (pre.total != null) pagado.value = String(pre.total);
+    }
 
     const fmt = (n) => String(redondear(n));
     function actualizar() {
+      const actual = L.claveProducto(prenda.value);
+      chipsPrenda.forEach((b, i) => b.setAttribute('aria-pressed', String(productos[i].clave === actual)));
       botonesLinea.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === est.linea)));
       botonesBase.forEach((b) => {
         const x = buscarTalla(b.dataset.t);
@@ -997,19 +1138,16 @@
       refrescarGuia();
     }
 
-    const marco = montar('Nueva compra', 'Guardar compra',
+    const marco = montar(o.id ? 'Editar compra' : 'Nueva compra', o.id ? 'Guardar cambios' : 'Guardar compra',
       [pPrenda.caja, pLinea.caja, pTallas.caja, pPrecio.caja, calculo, det.mas],
       async () => {
         const items = est.tallas.filter((x) => x.cantidad > 0).map((x) => ({ talla: x.talla, cantidad: x.cantidad }));
         const d = { fecha: det.fecha.value || L.hoyISO(), prenda: prenda.value.trim(), linea: est.linea, tallas: items };
         if (est.editado === 'precio') d.precio_unitario = numero(precio.value);
         else d.total = numero(pagado.value);
-        const r = await api({ accion: 'guardar', tipo: 'compras', datos: d });
-        const filas = r.registros || [];
-        filas.forEach((x) => datos.compras.push(x));
-        const suma = filas.reduce((s, x) => s + (Number(x.total) || 0), 0);
-        ir('inicio');
-        exito('Compra guardada', [
+        const r = await enviar('compras', d, o);
+        const suma = (r.registros || []).reduce((s, x) => s + (Number(x.total) || 0), 0);
+        terminar('compras', r, d, o, 'Compra guardada', [
           { texto: d.prenda + ' · ' + plural(unidades(), 'prenda', 'prendas') + ' · ' + dinero(suma) },
           { texto: resumenTallas(items) },
         ]);
@@ -1022,16 +1160,34 @@
       if (p && TALLAS_LINEA[p.linea]) elegirLinea(p.linea);
     });
     pintarBase();
+    pintarLista();
     marco.form.oninput = actualizar;
     actualizar();
   }
 
   // ---------- form: venta (S17) ----------
 
-  function formVenta() {
+  function formVenta(o) {
+    const pre = o.pre || null;
     const inventario = L.inventario(datos);
     const productos = inventario.filter((p) => p.stock > 0).concat(inventario.filter((p) => p.stock <= 0));
     const est = { prod: null, talla: '', otro: inventario.length === 0, metodo: '' };
+    // Prefill (edit / undo): a product + size from the list when it still exists, otherwise "Otro producto".
+    let claveInicial = '';
+    let tallaInicial = '';
+    if (pre) {
+      est.metodo = pre.metodo_pago || '';
+      const p = productos.find((x) => x.clave === L.claveProducto(pre.prenda));
+      const t = p && pre.talla ? p.tallas.find((x) => x.talla.toLowerCase() === String(pre.talla).toLowerCase()) : null;
+      if (p && t) {
+        est.prod = p; est.talla = t.talla; est.otro = false;
+        claveInicial = p.clave; tallaInicial = t.talla;
+      } else {
+        est.otro = true;
+      }
+    }
+    // the sale being edited already counts in the stock, so its own product/size stays selectable
+    const base = o.id ? { ventas: datos.ventas.filter((v) => v.id !== o.id), compras: datos.compras, gastos: datos.gastos } : datos;
 
     // 1. product: chips from the inventory (agotados disabled) + "Otro producto"
     const chips = el('div', { className: 'producto-chips' });
@@ -1055,18 +1211,38 @@
 
     // 3. price
     const precio = inputNumerico('v-precio', true, '0.00');
-    const pPrecio = paso('¿A cuánto la vendiste?', [conMoneda(precio)], { para: 'v-precio', hecho: () => numero(precio.value) > 0 });
+    // S22d: orange "¿Seguro?" hint for an unusual price; it never blocks saving
+    const avisoPrecio = el('p', { id: 'v-precio-aviso', className: 'aviso-precio', hidden: true }, [icono('alerta'),
+      el('span', { textContent: '¿Seguro? Es muy distinto a lo que cobraste antes por esta prenda.' })]);
+    avisoPrecio.setAttribute('aria-live', 'polite');
+    precio.setAttribute('aria-describedby', 'v-precio-aviso');
+    const pPrecio = paso('¿A cuánto la vendiste?', [conMoneda(precio), avisoPrecio], { para: 'v-precio', hecho: () => numero(precio.value) > 0 });
 
     // optional: how she was paid, more details
-    const pPago = paso('¿Cómo te pagaron?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { est.metodo = v; })], { opcional: 'opcional' });
+    const pPago = paso('¿Cómo te pagaron?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { est.metodo = v; }, est.metodo)], { opcional: 'opcional' });
     const tipoLibre = inputTexto('v-tipo', 'Ej: Polo, Jean, Vestido');
     const campoTipo = el('div', { className: 'campo' }, [el('label', { htmlFor: 'v-tipo', textContent: 'Tipo de prenda' }), tipoLibre]);
-    const det = detallesFecha([campoTipo]);
+    const det = detallesFecha([campoTipo], pre);
+    if (pre) {
+      precio.value = tieneNum(pre.precio) ? String(pre.precio) : '';
+      if (est.otro) {
+        prendaLibre.value = pre.prenda || '';
+        tallaLibre.value = pre.talla || '';
+        tipoLibre.value = pre.tipo || '';
+        if (tieneNum(pre.costo)) costoLibre.value = String(pre.costo);
+        if (pre.tipo) det.mas.open = true;
+      }
+    }
 
     const calculo = el('div', { className: 'calculo' });
     calculo.setAttribute('aria-live', 'polite');
 
-    const costoLista = () => (est.prod && est.talla ? L.costoDe(datos, est.prod.nombre, est.talla) : null);
+    const costoLista = () => {
+      if (!est.prod || !est.talla) return null;
+      // editing the same product and size keeps the cost the sale already had
+      if (pre && est.prod.clave === claveInicial && est.talla === tallaInicial && tieneNum(pre.costo)) return Number(pre.costo);
+      return L.costoDe(datos, est.prod.nombre, est.talla);
+    };
     const textoCosto = () => costoLibre.value.trim();
     const costoLibreValido = () => textoCosto() === '' || numero(textoCosto()) >= 0;
 
@@ -1079,7 +1255,7 @@
         const b = el('button', { type: 'button', className: 'producto-chip' }, [
           el('strong', { textContent: p.nombre }),
           el('small', { textContent: p.stock > 0 ? plural(p.stock, 'unidad', 'unidades') : 'Agotado' })]);
-        b.disabled = p.stock <= 0;
+        b.disabled = p.stock <= 0 && p.clave !== claveInicial;
         b.setAttribute('aria-pressed', String(est.prod === p));
         b.addEventListener('click', () => { est.prod = p; est.otro = false; est.talla = ''; actualizar(); });
         return b;
@@ -1091,7 +1267,7 @@
         const b = el('button', { type: 'button', className: 'talla-btn' }, [
           el('strong', { textContent: t.talla }),
           el('small', { textContent: t.stock > 0 ? 'quedan ' + t.stock : 'agotada' })]);
-        b.disabled = t.stock <= 0;
+        b.disabled = t.stock <= 0 && !(est.prod.clave === claveInicial && t.talla === tallaInicial);
         b.setAttribute('aria-pressed', String(est.talla === t.talla));
         b.addEventListener('click', () => { est.talla = t.talla; actualizar(); });
         return b;
@@ -1108,6 +1284,10 @@
 
       const p = numero(precio.value);
       const costo = est.otro ? (textoCosto() === '' ? null : numero(textoCosto())) : costoLista();
+      const nombreProd = est.otro ? prendaLibre.value.trim() : est.prod ? est.prod.nombre : '';
+      const inusual = typeof L.precioInusual === 'function' && nombreProd !== '' && p > 0 && L.precioInusual(base, nombreProd, p) === true;
+      precio.classList.toggle('inusual', inusual);
+      avisoPrecio.hidden = !inusual;
       const filas = [];
       if (!est.otro && est.talla) {
         filas.push(costo == null ? { texto: 'Sin costo registrado' } : { texto: 'Te costó', valor: dinero(costo) });
@@ -1123,7 +1303,7 @@
       refrescarGuia();
     }
 
-    const marco = montar('Nueva venta', 'Guardar venta',
+    const marco = montar(o.id ? 'Editar venta' : 'Nueva venta', o.id ? 'Guardar cambios' : 'Guardar venta',
       [pProducto.caja, pTalla.caja].concat(libres.map((p) => p.caja), [pPrecio.caja, pPago.caja, calculo, det.mas]),
       async () => {
         const d = { fecha: det.fecha.value || L.hoyISO(), precio: numero(precio.value), metodo_pago: est.metodo };
@@ -1137,11 +1317,10 @@
           d.talla = est.talla;
           const costo = costoLista();
           if (costo != null) d.costo = costo;
+          if (pre && pre.tipo) d.tipo = pre.tipo; // the list form has no "tipo" field: don't lose it
         }
-        const r = await api({ accion: 'guardar', tipo: 'ventas', datos: d });
-        datos.ventas.push(r.registro);
-        ir('inicio');
-        exito('Venta guardada', lineasGuardado('ventas', r.registro));
+        const r = await enviar('ventas', d, o);
+        terminar('ventas', r, d, o, 'Venta guardada', lineasGuardado('ventas', r.registro));
       });
     const refrescarGuia = guia(() => [pProducto].concat(est.otro ? [pPrendaLibre] : [pTalla], [pPrecio]),
       marco.boton, () => !est.otro || costoLibreValido());
@@ -1151,24 +1330,59 @@
 
   // ---------- form: gasto ----------
 
-  function formGasto() {
+  function formGasto(o) {
+    const pre = o.pre || null;
     const concepto = inputTexto('g-concepto', 'Ej: Pasaje');
     const pConcepto = paso('¿En qué gastaste?', [concepto, atajos(['Pasaje', 'Menú'], concepto)],
       { para: 'g-concepto', hecho: () => concepto.value.trim() !== '' });
     const monto = inputNumerico('g-monto', true, '0.00');
     const pMonto = paso('¿Cuánto?', [conMoneda(monto)], { para: 'g-monto', hecho: () => numero(monto.value) > 0 });
-    let metodo = '';
-    const pPago = paso('¿Cómo pagaste?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { metodo = v; })], { opcional: 'opcional' });
-    const det = detallesFecha();
+    let metodo = pre ? pre.metodo_pago || '' : '';
+    const pPago = paso('¿Cómo pagaste?', [grupoOpciones(C.METODOS_PAGO, null, (v) => { metodo = v; }, metodo)], { opcional: 'opcional' });
+    const det = detallesFecha([], pre);
+    if (pre) {
+      concepto.value = pre.concepto || '';
+      monto.value = tieneNum(pre.monto) ? String(pre.monto) : '';
+    }
 
-    const marco = montar('Nuevo gasto', 'Guardar gasto', [pConcepto.caja, pMonto.caja, pPago.caja, det.mas], async () => {
-      const d = { fecha: det.fecha.value || L.hoyISO(), concepto: concepto.value.trim(), monto: numero(monto.value), metodo_pago: metodo };
-      const r = await api({ accion: 'guardar', tipo: 'gastos', datos: d });
-      datos.gastos.push(r.registro);
-      ir('inicio');
-      exito('Gasto guardado', lineasGuardado('gastos', r.registro));
-    });
+    const marco = montar(o.id ? 'Editar gasto' : 'Nuevo gasto', o.id ? 'Guardar cambios' : 'Guardar gasto',
+      [pConcepto.caja, pMonto.caja, pPago.caja, det.mas], async () => {
+        const d = { fecha: det.fecha.value || L.hoyISO(), concepto: concepto.value.trim(), monto: numero(monto.value), metodo_pago: metodo };
+        const r = await enviar('gastos', d, o);
+        terminar('gastos', r, d, o, 'Gasto guardado', lineasGuardado('gastos', r.registro));
+      });
     const refrescarGuia = guia(() => [pConcepto, pMonto], marco.boton);
+    marco.form.oninput = refrescarGuia;
+    refrescarGuia();
+  }
+
+  // ---------- form: cambiar nombre de un producto (S22c) ----------
+
+  function formRenombrar(o) {
+    const nombre = inputTexto('r-nombre', 'Nuevo nombre');
+    nombre.value = o.nombre;
+    const pNombre = paso('¿Cómo se llama?', [nombre, el('p', { className: 'nota-vacia', textContent: 'Se cambia en todas sus compras y ventas.' })],
+      { para: 'r-nombre', hecho: () => nombre.value.trim() !== '' && nombre.value.trim() !== o.nombre });
+    const marco = montar('Cambiar nombre', 'Guardar cambios', [pNombre.caja], async () => {
+      const nuevo = nombre.value.trim();
+      const claveNueva = L.claveProducto(nuevo);
+      const movs = L.historialProducto(datos, o.clave);
+      const nCompras = movs.filter((x) => x.tipo_registro === 'compras').length;
+      const nVentas = movs.length - nCompras;
+      const junta = claveNueva !== o.clave && L.inventario(datos).some((p) => p.clave === claveNueva);
+      const si = await confirmar('¿Cambiar el nombre?',
+        o.nombre + ' → ' + nuevo + '. Se cambia en ' + plural(nCompras, 'compra', 'compras') + ' y ' + plural(nVentas, 'venta', 'ventas') + '.' +
+        (junta ? ' Se junta con el producto que ya tiene ese nombre.' : ''),
+        { boton: 'Cambiar', clase: 'btn btn-primario', icono: 'lapiz' });
+      if (!si) return false;
+      const r = await api({ accion: 'renombrar', datos: { de: o.nombre, a: nuevo } });
+      datos.compras.concat(datos.ventas).forEach((x) => { if (L.claveProducto(x.prenda) === o.clave) x.prenda = nuevo; });
+      fichaClave = claveNueva;
+      ir('ficha');
+      exito('Nombre cambiado', [{ texto: o.nombre + ' → ' + nuevo }].concat(
+        typeof r.cambiados === 'number' ? [{ texto: 'Se cambió en ' + plural(r.cambiados, 'registro', 'registros') }] : []));
+    });
+    const refrescarGuia = guia(() => [pNombre], marco.boton);
     marco.form.oninput = refrescarGuia;
     refrescarGuia();
   }

@@ -113,8 +113,25 @@ siguiente paso a completar **parpadea suave en coral**, los pasos listos se pone
   El stock cuenta solo lo comprado **desde que se usa la app**; en **Inicio** avisa cuando algo se
   está acabando.
 - **📊 Resumen:** Hoy / Semana / Mes / Todo.
-- **📋 Historial:** todo lo anotado; **Borrar** si se equivocó (una compra con varias tallas se
-  borra completa).
+- **📋 Historial:** todo lo anotado; **Borrar** (🗑️) si se equivocó (una compra con varias tallas
+  se borra completa).
+
+### Si te equivocás
+
+- **↩️ Deshacer:** al guardar una venta, compra o gasto, el cartel verde tiene el botón **Deshacer**
+  durante 10 segundos. Lo toca y el registro se borra y el formulario se vuelve a abrir con lo que
+  había escrito, para corregirlo. Si no lo toca, el cartel se cierra solo a los 10 segundos (o al
+  tocar fuera del botón).
+- **✏️ Editar:** en **Historial** y en la ficha de cada producto, el lápiz ✏️ de cada movimiento
+  abre el mismo formulario con todo ya escrito (título "Editar venta/compra/gasto"). Cambia lo que
+  quiera y toca **Guardar cambios**: el registro se reemplaza y el stock, la ganancia y el capital
+  se recalculan solos. Si no se pudo guardar, lo escrito se queda en pantalla y avisa.
+- **✏️ Cambiar nombre:** en la ficha del producto, **Cambiar nombre** corrige el nombre en todas sus
+  compras y ventas de una vez (pide confirmar y muestra el nombre viejo → el nuevo).
+- **Para no equivocarse:** en **Compra**, los productos que ya tiene aparecen como botones (tocar
+  uno completa la prenda y si es Niño o Adulto); solo se escribe para un producto nuevo. En
+  **Venta**, si el precio es muy distinto a lo que cobró antes por esa prenda, el campo se pone
+  naranja con "¿Seguro?" (solo avisa, igual se puede guardar).
 
 La tipografía (Nunito) viene incluida en `docs/fonts/`, no se descarga de internet.
 
@@ -136,8 +153,10 @@ No cambies los nombres de las hojas ni de las columnas.
 
 ## Cambiar algo después
 
-- **Cambié `Code.gs`:** en Apps Script, **Implementar → Gestionar implementaciones → ✏️ → Versión:
-  Nueva versión → Implementar**. La URL no cambia.
+- **Cambié `Code.gs`:** después de reemplazar el código, en Apps Script usá **Implementar →
+  Gestionar implementaciones → ✏️ → Versión: Nueva versión → Implementar**. La URL no cambia.
+  **No uses "Nueva implementación"**: crea otra URL y la app dejaría de conectarse. (Las funciones
+  de editar y cambiar nombre necesitan el `Code.gs` nuevo publicado así.)
 - **Cambié la app (`docs/`):** volvé a subir los archivos a GitHub. El celular toma la versión
   nueva al abrirla con internet (a veces hace falta cerrarla y abrirla una segunda vez).
 - **Cambiar el PIN:** editá la propiedad `PIN` en Apps Script. En los celulares: Resumen →
