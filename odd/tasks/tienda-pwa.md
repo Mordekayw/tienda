@@ -1,0 +1,30 @@
+# Tienda PWA — cuentas de ventas, compras y gastos
+
+Installable web app (PWA) on GitHub Pages for a small clothing seller; data stored in a hidden
+Google Sheet via an Apps Script web app. Free to deploy, very simple for the seller.
+
+## Specs
+
+- S1 Ventas: "en cada venta ella anote qué prenda vendió, cuánto le costó, a cuánto la vendió y cuánto ganó, con la opción de agregar el tipo de prenda y la talla". Ganancia is computed (precio − costo), never typed; costo is optional ("Lo escribe ella (simple)"); a sale without costo is shown as "ganancia sin calcular", not counted as profit.
+- S2 Compras: "En las compras de mercadería se registraría la prenda, la talla, la cantidad y el total pagado". Cost per unit = total ÷ cantidad is shown as reference.
+- S3 Gastos: "en los gastos cosas como el pasaje o el menú".
+- S4 Simplicity: "Todo se usaría solo los días que sale a vender (lunes, miércoles, viernes y/o sábado) y tendría que ser simple, porque a ella se le complica un poco." Date defaults to today; no weekday restriction.
+- S5 Payment method: "metodi de pago opcional" (ventas and gastos).
+- S6 Installable web: "descargar un instalador en su celular donde lla abrira y sera la pagina web donde el formulario tambien este ahi  y pueda ver el resumen de todo". PWA, summary for hoy/semana/mes/todo plus history with delete.
+- S7 Data: "Google Sheets escondido (recomendado)" — both users only use the web app; the sheet is storage/backup. "Ella y yo" see the data; protected by a PIN.
+- S8 Free deploy: "un sistema web simplisimo para poder desplegar sin coste porque los datos seran pocos". App on GitHub Pages, backend Apps Script.
+- S9 Profit rule: daily net = sum of sale profits − gastos; compras are not subtracted (inventory investment shown separately).
+
+## Tasks
+
+- T1 S2,S3,S5,S7,S9 — backend `backend/Code.gs` (save/list/delete, PIN, validation) + tests — inline — commit: pending
+- T2 S1,S4,S5,S6,S9 — PWA `app/` (forms, summary, history, manifest, service worker, icons) + logic tests — inline — commit: pending
+- T3 S7,S8 — `LEEME.md` install/deploy guide — inline — commit: pending
+
+## Log
+
+- L1 (user, original): "tengo una pequeña tienda donde una ia me dio un resumen esto, pero quiero hacer algo simple un sistema web simplisimo para poder desplegar sin coste porque los datos seran pocos ayudame a analizar esto completamente: ... Para llevar las cuentas, tu idea es que en cada venta ella anote qué prenda vendió, cuánto le costó, a cuánto la vendió y cuánto ganó, con la opción de agregar el tipo de prenda y la talla. En las compras de mercadería se registraría la prenda, la talla, la cantidad y el total pagado, y en los gastos cosas como el pasaje o el menú. Todo se usaría solo los días que sale a vender (lunes, miércoles, viernes y/o sábado) y tendría que ser simple, porque a ella se le complica un poco."
+- L2 decisions: internet "Sí, casi siempre"; who sees "Ella y yo"; cost "Lo escribe ella (simple)"; extras "metodi de pago opcional".
+- L3 (user): "pero hay alguna manera de que sea todo web? osea descargar un instalador en su celular donde lla abrira y sera la pagina web donde el formulario tambien este ahi  y pueda ver el resumen de todo"
+- L4 (user): "listo pero donde iran los datos y donde se desplegara todo"
+- L5 (user): "pero en vez de google shets sea en web osea un html y el formulario tambien" → explained HTML cannot share data alone; user chose "Google Sheets escondido (recomendado)".
