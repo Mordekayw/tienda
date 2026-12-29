@@ -1,6 +1,6 @@
 // Makes the app installable and opens it even with a weak signal.
 // Network first, so a new version is picked up as soon as it is published.
-const CACHE = 'tienda-v6';
+const CACHE = 'tienda-v7';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'config.js', 'logica.js', 'app.js',
   'manifest.json', 'fonts/nunito-latin.woff2', 'icons/icono-192.png', 'icons/icono-512.png'];
 

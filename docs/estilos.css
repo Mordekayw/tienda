@@ -389,29 +389,8 @@ body.en-form .aviso { bottom: calc(104px + env(safe-area-inset-bottom)); }
 .grafico-sub { margin-top: -2px; font-size: 14px; color: var(--texto-2); }
 .vacio-grafico { display: flex; align-items: center; gap: 10px; padding: 12px 0 4px; color: var(--texto-2); font-size: 16px; }
 .vacio-grafico svg { width: 26px; height: 26px; }
-.leyenda { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--texto-2); margin-top: 8px; }
-.leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
-.leyenda-max { margin-left: auto; font-variant-numeric: tabular-nums; }
 .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.punto-vendido { background: #e4553d; }
-.punto-ganancia { background: var(--venta); }
 
-/* smooth area chart */
-.lg { display: block; width: 100%; height: auto; margin-top: 6px; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
-.lg-guia { stroke: var(--borde); stroke-width: 1; stroke-dasharray: 3 4; }
-.lg-eje { stroke: #e2d2c4; stroke-width: 1.5; }
-.lg-parada-a { stop-color: #e4553d; stop-opacity: .4; }
-.lg-parada-b { stop-color: #e4553d; stop-opacity: 0; }
-.lg-linea, .lg-ganancia { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.lg-linea { stroke: #e4553d; stroke-width: 3; animation: linea 1s cubic-bezier(.3, .6, .2, 1) backwards; }
-.lg-ganancia { stroke: var(--venta); stroke-width: 2.5; animation: linea 1s cubic-bezier(.3, .6, .2, 1) .15s backwards; }
-.lg-area { animation: velo .9s ease-out .25s backwards; }
-.lg-etiqueta { font: 700 11px var(--fuente); fill: var(--texto-2); }
-.lg-dot { fill: #fff; stroke: #e4553d; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; transition: transform .15s, fill .15s; }
-.lg-punto.sel .lg-dot { fill: #e4553d; transform: scale(1.5); }
-.lg-toque { fill: transparent; pointer-events: none; }
-.lg-toque:focus-visible { outline: none; stroke: var(--marca-texto); stroke-width: 2; stroke-dasharray: 4 3; }
-.lg-seleccion { stroke: #e4553d; stroke-width: 1.5; stroke-dasharray: 4 4; opacity: .55; }
 .grafico-detalle { margin-top: 10px; min-height: 58px; padding: 10px 12px; border-radius: var(--radio-s); background: var(--fondo); color: var(--texto-2); font-size: 15px; }
 .grafico-detalle strong { display: block; color: var(--texto); }
 
@@ -638,3 +617,35 @@ body {
 /* Resumen already shows these figures as KPI tiles right below the hero */
 #hero-periodo .hero-cifras { display: none; }
 #hero-periodo .hero-monto { margin-bottom: 4px; }
+
+/* "Cómo van tus ventas": colour calendar, soft blue scale (darker = sold more) */
+:root { --cal-0: #f3ede6; --cal-1: #dce9f8; --cal-2: #a9c9ef; --cal-3: #6ea6e3; --cal-4: #3f7fc9; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
+.cal-meses { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cal-dia { text-align: center; font-size: 12px; font-weight: 800; color: var(--texto-3); padding-bottom: 2px; }
+.cal-celda {
+  min-height: 48px; border: 0; border-radius: 12px; padding: 4px 2px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px; color: var(--texto-2); font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); transition: transform .15s, box-shadow .15s;
+}
+.cal:not(.cal-mes) .cal-celda { min-height: 62px; }
+.cal-num { font-size: 15px; font-weight: 800; line-height: 1.1; }
+.cal-monto { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.cal-meses .cal-num { text-transform: capitalize; }
+.nivel-0 { background: var(--cal-0); color: var(--texto-3); }
+.nivel-1 { background: var(--cal-1); color: #2c5d93; }
+.nivel-2 { background: var(--cal-2); color: #1f4e82; }
+.nivel-3 { background: var(--cal-3); color: #0f2f55; }
+.nivel-4 { background: linear-gradient(150deg, #5b98dc, var(--cal-4)); color: #fff; box-shadow: 0 6px 14px -6px rgba(63, 127, 201, .8), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.cal-hoy { outline: 2.5px solid var(--marca); outline-offset: 1px; }
+.cal-celda[aria-pressed="true"] { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--cal-4); }
+.cal-escala { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--texto-3); font-weight: 700; }
+.cal-escala i { width: 16px; height: 16px; border-radius: 5px; }
+.cal-escala span { margin: 0 4px; }
+.cal-vendido { color: var(--compra-texto); }
+.cal-ganancia { color: var(--venta-texto); }
+.grafico-detalle b { font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  .cal-celda { animation: celda .35s ease-out backwards; }
+  @keyframes celda { from { opacity: 0; transform: scale(.85); } }
+}

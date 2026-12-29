@@ -493,123 +493,70 @@
     return el('p', { className: 'vacio-grafico' }, [icono('grafico'), el('span', { textContent: 'Sin ventas en este período' })]);
   }
 
-  // Catmull-Rom through the points as cubic Béziers; control heights stay inside [ymin, ymax] so the curve never dips below the axis.
-  function curvaSuave(pts, ymin, ymax) {
-    const lim = (v) => Math.min(ymax, Math.max(ymin, v));
-    const f = (n) => n.toFixed(1);
-    let d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i - 1] || pts[i];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[i + 2] || p2;
-      d += ' C' + f(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f(lim(p1[1] + (p2[1] - p0[1]) / 6)) + ' ' +
-        f(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f(lim(p2[1] - (p3[1] - p1[1]) / 6)) + ' ' + f(p2[0]) + ' ' + f(p2[1]);
-    }
-    return d;
+  const SUBTITULO_VENTAS = { hoy: 'Cada día de esta semana', semana: 'Cada día de esta semana', mes: 'Cada día del mes', todo: 'Cada mes, últimos 12 meses' };
+  const DIAS_CORTOS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
+
+  // 0 = no sales; 1..4 = share of the best day/month in the period.
+  function nivelVenta(vendido, max) {
+    if (!vendido) return 0;
+    return Math.min(4, Math.max(1, Math.ceil(vendido / max * 4)));
   }
 
-  const SUBTITULO_VENTAS = { hoy: 'Por día de esta semana', semana: 'Por día de esta semana', mes: 'Por día del mes', todo: 'Por mes, últimos 12 meses' };
-
+  // "Cómo van tus ventas" (S21): colour calendar; darker blue = sold more. Tap a cell for its amounts.
   function graficoVentas(serie, p) {
     const titulo = 'Cómo van tus ventas';
     const cantidad = serie.reduce((t, x) => t + x.cantidad, 0);
     if (!cantidad) return tarjetaGrafico(titulo, [vacioGrafico()]);
-    const W = 320;
-    const H = 190;
-    const margenX = 16;
-    const arriba = 16;
-    const base = H - 30;
-    const n = serie.length;
     const max = Math.max.apply(null, serie.map((x) => x.vendido)) || 1;
     const total = serie.reduce((t, x) => t + x.vendido, 0);
     const mejor = serie.reduce((a, x) => (x.vendido > a.vendido ? x : a), serie[0]);
-    const paso = (W - 2 * margenX) / (n - 1);
-    const px = (i) => margenX + i * paso;
-    const py = (v) => base - Math.max(0, v) / max * (base - arriba);
-    const ptsVendido = serie.map((x, i) => [px(i), py(x.vendido)]);
-    const ptsGanancia = serie.map((x, i) => [px(i), py(x.ganancia)]);
-    // She sells only on some days: join the days with sales instead of dropping to 0 in between.
-    const activos = serie.map((x, i) => i).filter((i) => serie[i].cantidad);
-    const primero = activos[0];
-    const ultimo = activos[activos.length - 1];
-    const lineaVendido = curvaSuave(activos.map((i) => ptsVendido[i]), arriba, base);
+    const hoy = L.hoyISO();
+    const porMes = p === 'todo';
 
-    const grafico = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet' }, 'lg');
-    grafico.setAttribute('role', 'group');
-    grafico.setAttribute('aria-label', titulo + '. ' + SUBTITULO_VENTAS[p]);
-    const degradado = svgEl('linearGradient', { id: 'lg-degradado', x1: 0, y1: 0, x2: 0, y2: 1 });
-    degradado.append(svgEl('stop', { offset: '0%' }, 'lg-parada-a'), svgEl('stop', { offset: '100%' }, 'lg-parada-b'));
-    const defs = svgEl('defs');
-    defs.append(degradado);
-    grafico.append(defs);
-    [arriba, (arriba + base) / 2].forEach((y) => grafico.append(svgEl('line', { x1: margenX, x2: W - margenX, y1: y, y2: y }, 'lg-guia')));
-    grafico.append(svgEl('line', { x1: margenX, x2: W - margenX, y1: base, y2: base }, 'lg-eje'));
-    grafico.append(
-      svgEl('path', { d: lineaVendido + ' L' + px(ultimo).toFixed(1) + ' ' + base + ' L' + px(primero).toFixed(1) + ' ' + base + ' Z', fill: 'url(#lg-degradado)' }, 'lg-area'),
-      svgEl('path', { d: curvaSuave(activos.map((i) => ptsGanancia[i]), arriba, base), pathLength: 1 }, 'lg-ganancia'),
-      svgEl('path', { d: lineaVendido, pathLength: 1 }, 'lg-linea'));
-    serie.forEach((x, i) => {
-      if (p === 'mes' && i !== 0 && (i + 1) % 5 !== 0) return; // month view: label 1, 5, 10, 15…
-      const t = svgEl('text', { x: px(i), y: H - 9, 'text-anchor': 'middle' }, 'lg-etiqueta');
-      t.textContent = x.etiqueta;
-      grafico.append(t);
-    });
-    const guia = svgEl('line', { y1: arriba, y2: base, visibility: 'hidden' }, 'lg-seleccion');
-    grafico.append(guia);
-
-    const pista = 'Tocá un punto para ver los montos.';
-    const detalle = el('div', { className: 'grafico-detalle', textContent: pista });
+    const detalle = el('div', { className: 'grafico-detalle' });
     detalle.setAttribute('aria-live', 'polite');
-    const texto = (x) => x.titulo + ': ' + (x.cantidad
-      ? 'vendido ' + dinero(x.vendido) + ', ganancia ' + dinero(x.ganancia) + ' (' + plural(x.cantidad, 'venta', 'ventas') + ')'
-      : 'sin ventas');
-    const denso = n > 12;
-    const puntos = serie.map((x, i) => {
-      const grupo = svgEl('g', {}, 'lg-punto');
-      if (x.cantidad) grupo.append(svgEl('circle', { cx: ptsVendido[i][0], cy: ptsVendido[i][1], r: denso ? 3 : 4.5 }, 'lg-dot'));
-      // 44px touch target around each point; a tap anywhere on the chart also picks the nearest point
-      const toque = svgEl('circle', { cx: ptsVendido[i][0], cy: ptsVendido[i][1], r: 22, role: 'button', 'aria-pressed': 'false', 'aria-label': texto(x) }, 'lg-toque');
-      if (x.cantidad) toque.setAttribute('tabindex', '0');
-      toque.addEventListener('keydown', (ev) => {
-        if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); elegir(i); }
-      });
-      grupo.append(toque);
-      grafico.append(grupo);
-      return grupo;
-    });
-
-    function elegir(i) {
-      puntos.forEach((g, k) => {
-        g.classList.toggle('sel', k === i);
-        g.lastChild.setAttribute('aria-pressed', String(k === i));
-      });
-      guia.setAttribute('x1', px(i));
-      guia.setAttribute('x2', px(i));
-      guia.setAttribute('visibility', 'visible');
-      const x = serie[i];
-      detalle.replaceChildren(el('strong', { textContent: x.titulo }), el('span', { textContent: x.cantidad
-        ? 'Vendido ' + dinero(x.vendido) + ' · Ganancia ' + dinero(x.ganancia) + ' · ' + plural(x.cantidad, 'venta', 'ventas')
-        : 'Sin ventas' }));
-    }
-    const indiceDe = (ev) => {
-      const r = grafico.getBoundingClientRect();
-      const vx = (ev.clientX - r.left) / r.width * W;
-      return Math.max(0, Math.min(n - 1, Math.round((vx - margenX) / paso)));
+    const mostrar = (x) => {
+      detalle.replaceChildren(el('strong', { textContent: x === mejor ? (porMes ? 'Tu mejor mes: ' : 'Tu mejor día: ') + x.titulo : x.titulo }),
+        el('span', {}, x.cantidad ? [
+          el('b', { className: 'cal-vendido', textContent: 'Vendido ' + dinero(x.vendido) }), ' · ',
+          el('b', { className: 'cal-ganancia', textContent: 'Ganancia ' + dinero(x.ganancia) }), ' · ',
+          plural(x.cantidad, 'venta', 'ventas')] : ['Sin ventas']));
     };
-    grafico.addEventListener('click', (ev) => elegir(indiceDe(ev)));
-    grafico.addEventListener('pointermove', (ev) => { if (ev.buttons) elegir(indiceDe(ev)); });
+
+    const celdas = [];
+    const grilla = el('div', { className: 'cal' + (porMes ? ' cal-meses' : '') + (p === 'mes' ? ' cal-mes' : '') });
+    grilla.setAttribute('role', 'group');
+    grilla.setAttribute('aria-label', titulo + '. ' + SUBTITULO_VENTAS[p]);
+    if (!porMes) DIAS_CORTOS.forEach((d) => grilla.append(el('span', { className: 'cal-dia', textContent: d })));
+    if (p === 'mes') {
+      const primero = new Date(serie[0].clave + 'T00:00:00Z').getUTCDay(); // 0 = Sunday
+      for (let i = 0; i < (primero + 6) % 7; i++) grilla.append(el('span', { className: 'cal-vacio' }));
+    }
+    serie.forEach((x) => {
+      const corto = p === 'mes' ? x.etiqueta : porMes ? x.etiqueta : x.clave.slice(8).replace(/^0/, '');
+      const c = el('button', { type: 'button', className: 'cal-celda nivel-' + nivelVenta(x.vendido, max) +
+        (x.clave === hoy ? ' cal-hoy' : '') }, [el('span', { className: 'cal-num', textContent: corto })]);
+      if (p !== 'mes' && x.cantidad) c.append(el('small', { className: 'cal-monto', textContent: dinero(x.vendido).replace('.00', '') }));
+      c.setAttribute('aria-label', x.titulo + ': ' + (x.cantidad ? 'vendido ' + dinero(x.vendido) + ', ' + plural(x.cantidad, 'venta', 'ventas') : 'sin ventas'));
+      c.setAttribute('aria-pressed', 'false');
+      c.addEventListener('click', () => {
+        celdas.forEach((o) => o.setAttribute('aria-pressed', String(o === c)));
+        mostrar(x);
+      });
+      celdas.push(c);
+      grilla.append(c);
+    });
+    mostrar(mejor);
+
+    const escala = el('div', { className: 'cal-escala' }, [el('span', { textContent: 'Menos' })]
+      .concat([0, 1, 2, 3, 4].map((n) => el('i', { className: 'nivel-' + n })), [el('span', { textContent: 'Más' })]));
+    escala.setAttribute('aria-hidden', 'true');
 
     return tarjetaGrafico(titulo, [
-      el('p', { className: 'grafico-sub', textContent: SUBTITULO_VENTAS[p] }),
+      el('p', { className: 'grafico-sub', textContent: SUBTITULO_VENTAS[p] + ' · más oscuro = vendiste más' }),
       el('p', { className: 'sr', textContent: titulo + '. Total vendido ' + dinero(total) + ' en ' +
-        plural(cantidad, 'venta', 'ventas') + '. Mayor venta: ' + mejor.titulo + ', ' + dinero(mejor.vendido) + '.' }),
-      el('div', { className: 'leyenda' }, [
-        el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-vendido' }), 'Vendido']),
-        el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-ganancia' }), 'Ganancia']),
-        el('span', { className: 'leyenda-max', textContent: 'Máx. ' + dinero(max) }),
-      ]),
-      grafico, detalle,
+        plural(cantidad, 'venta', 'ventas') + '. ' + (porMes ? 'Mejor mes: ' : 'Mejor día: ') + mejor.titulo + ', ' + dinero(mejor.vendido) + '.' }),
+      grilla, escala, detalle,
     ]);
   }
 
