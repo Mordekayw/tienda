@@ -373,3 +373,20 @@ test('capital: stockValor sums stock × costo of each size, ignores negative sto
   assert.equal(c.vendido, 30 + 28 + 25 + 90 + 90 + 40 + 15);
   assert.equal(c.gastos, 4);
 });
+
+// ---------- S22d / C4: unusual price ----------
+
+test('precioInusual: true only beyond 2.5x or below 0.4x the median of at least 3 past sales', () => {
+  const d = { ventas: [35, 30, 40, 35].map((precio) => ({ prenda: 'Polo Básico', precio })) };
+  assert.equal(L.precioInusual(d, ' polo  básico ', 350), true);
+  assert.equal(L.precioInusual(d, 'Polo Básico', 3.5), true);
+  assert.equal(L.precioInusual(d, 'Polo Básico', 35), false);
+  assert.equal(L.precioInusual(d, 'Polo Básico', 87.5), false); // exactly 2.5x the median (35)
+  assert.equal(L.precioInusual(d, 'Polo Básico', 14), false);   // exactly 0.4x
+  assert.equal(L.precioInusual(d, 'Polo Básico', ''), false);
+  assert.equal(L.precioInusual(d, 'Polo Básico', 'abc'), false);
+  assert.equal(L.precioInusual(d, 'Otro', 1000), false);
+  const pocas = { ventas: [{ prenda: 'Jean', precio: 60 }, { prenda: 'Jean', precio: 60 }] };
+  assert.equal(L.precioInusual(pocas, 'Jean', 600), false);
+  assert.equal(L.precioInusual({}, 'Jean', 600), false);
+});

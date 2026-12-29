@@ -287,7 +287,20 @@
     };
   }
 
-  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, disponibles, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas, capital };
+  // S22d: warns (never blocks) when a sale price is far from what that product usually sells for.
+  function precioInusual(datos, nombre, precio) {
+    const p = Number(precio);
+    if (precio === '' || precio == null || !(p > 0)) return false;
+    const clave = claveProducto(nombre);
+    const previos = (datos.ventas || []).filter((x) => claveProducto(x.prenda) === clave && Number(x.precio) > 0)
+      .map((x) => Number(x.precio)).sort((a, b) => a - b);
+    if (previos.length < 3) return false;
+    const m = previos.length;
+    const mediana = m % 2 ? previos[(m - 1) / 2] : (previos[m / 2 - 1] + previos[m / 2]) / 2;
+    return p > 2.5 * mediana || p < 0.4 * mediana;
+  }
+
+  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, disponibles, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas, capital, precioInusual };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);

@@ -20,6 +20,13 @@ function crearEntorno({ pin = '1234' } = {}) {
         f.map((v) => (typeof v === 'string' && v[0] === "'" ? v.slice(1) : v))) };
     },
     deleteRow(n) { this.filas.splice(n - 1, 1); },
+    getRange(fila, col, nf, nc) {
+      const filas = this.filas;
+      return { setValues(vals) {
+        if (vals.length !== (nf || 1) || vals.some((v) => v.length !== (nc || 1))) throw new Error('size mismatch');
+        vals.forEach((v, i) => v.forEach((x, j) => { filas[fila - 1 + i][col - 1 + j] = x; }));
+      } };
+    },
   });
   const ctx = {
     SpreadsheetApp: {
@@ -334,4 +341,113 @@ test('dates stored by Sheets as Date objects are listed as yyyy-mm-dd', () => {
   llamar({ pin: '1234', accion: 'guardar', tipo: 'gastos', datos: { fecha: '2025-03-03', concepto: 'Menú', monto: 10 } });
   hojas.Gastos.filas[1][1] = new Date('2025-03-03T00:00:00Z');
   assert.equal(llamar({ pin: '1234', accion: 'listar' }).datos.gastos[0].fecha, '2025-03-03');
+});
+
+// ---------- S22 / C3: editar y renombrar ----------
+
+const filasDe = (hojas, nombre) => plano(hojas[nombre].filas);
+
+test('editar venta overwrites the row in place, keeps id and creado, recomputes ganancia', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ costo: 20 }) }).registro;
+  llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ prenda: 'Otra' }) });
+  const r = llamar({ pin: '1234', accion: 'editar', tipo: 'ventas', id: a.id,
+    datos: venta({ precio: 40, costo: 25, talla: 'L', metodo_pago: 'Yape' }) });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.registro.id, r.registro.creado, r.registro.precio, r.registro.ganancia], [a.id, a.creado, 40, 15]);
+  const ventas = llamar({ pin: '1234', accion: 'listar' }).datos.ventas;
+  assert.equal(ventas.length, 2);
+  assert.deepEqual([ventas[0].id, ventas[0].talla, ventas[0].metodo_pago, ventas[0].ganancia], [a.id, 'L', 'Yape', 15]);
+  assert.equal(ventas[1].prenda, 'Otra');
+  assert.equal(hojas.Ventas.filas.length, 3);
+});
+
+test('editar gasto overwrites it in place', () => {
+  const { llamar } = crearEntorno();
+  const g = llamar({ pin: '1234', accion: 'guardar', tipo: 'gastos', datos: { fecha: '2025-03-03', concepto: 'Pasaje', monto: 4 } }).registro;
+  const r = llamar({ pin: '1234', accion: 'editar', tipo: 'gastos', id: g.id, datos: { fecha: '2025-03-04', concepto: 'Menú', monto: 10 } });
+  assert.deepEqual([r.ok, r.registro.id, r.registro.concepto], [true, g.id, 'Menú']);
+  const gastos = llamar({ pin: '1234', accion: 'listar' }).datos.gastos;
+  assert.deepEqual(gastos.map((x) => [x.id, x.fecha, x.monto]), [[g.id, '2025-03-04', 10]]);
+});
+
+test('editar with unknown id or invalid data fails and changes nothing', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta() }).registro;
+  const antes = filasDe(hojas, 'Ventas');
+  assert.deepEqual(llamar({ pin: '1234', accion: 'editar', tipo: 'ventas', id: 'nope', datos: venta() }),
+    { ok: false, error: 'No se encontró el registro' });
+  assert.deepEqual(llamar({ pin: '1234', accion: 'editar', tipo: 'ventas', id: a.id, datos: venta({ precio: 0 }) }),
+    { ok: false, error: 'precio debe ser un número mayor que 0' });
+  assert.deepEqual(llamar({ pin: '1234', accion: 'editar', tipo: 'x', id: a.id, datos: venta() }),
+    { ok: false, error: 'Tipo inválido' });
+  assert.deepEqual(filasDe(hojas, 'Ventas'), antes);
+});
+
+test('editar compra replaces exactly the rows of its grupo, keeping grupo and creado', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = guardarCompra(llamar, compra());
+  const b = guardarCompra(llamar, compra({ prenda: 'Casaca', tallas: [{ talla: 'M', cantidad: 2 }] }));
+  const r = llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: a.grupo,
+    datos: compra({ prenda: 'Pantalón buzo', tallas: [{ talla: '12', cantidad: 1 }, { talla: '13', cantidad: 2 }] }) });
+  assert.equal(r.ok, true);
+  assert.equal(r.grupo, a.grupo);
+  assert.deepEqual(r.registros.map((x) => [x.grupo, x.talla, x.cantidad, x.creado]),
+    [[a.grupo, '12', 1, a.registros[0].creado], [a.grupo, '13', 2, a.registros[0].creado]]);
+  const compras = llamar({ pin: '1234', accion: 'listar' }).datos.compras;
+  assert.deepEqual(compras.filter((x) => x.grupo === a.grupo).map((x) => [x.prenda, x.talla]), [['Pantalón buzo', '12'], ['Pantalón buzo', '13']]);
+  assert.deepEqual(compras.filter((x) => x.grupo === b.grupo).map((x) => x.id), b.registros.map((x) => x.id));
+  assert.equal(hojas.Compras.filas.length, 1 + 2 + 1);
+});
+
+test('editar compra with unknown grupo or invalid data fails and changes nothing', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = guardarCompra(llamar, compra());
+  const antes = filasDe(hojas, 'Compras');
+  assert.deepEqual(llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: 'nope', datos: compra() }),
+    { ok: false, error: 'No se encontró el registro' });
+  assert.deepEqual(llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: a.grupo, datos: compra({ tallas: [] }) }),
+    { ok: false, error: 'Falta: tallas' });
+  assert.deepEqual(filasDe(hojas, 'Compras'), antes);
+});
+
+test('renombrar renames the product in compras and ventas, ignoring case and spaces', () => {
+  const { llamar } = crearEntorno();
+  guardarCompra(llamar, compra({ prenda: 'Pantalon  jean', tallas: [{ talla: '12', cantidad: 1 }, { talla: '14', cantidad: 1 }] }));
+  guardarCompra(llamar, compra({ prenda: 'Casaca', tallas: [{ talla: 'M', cantidad: 1 }] }));
+  llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ prenda: 'PANTALON JEAN', talla: '12' }) });
+  llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ prenda: 'Casaca' }) });
+  const r = llamar({ pin: '1234', accion: 'renombrar', datos: { de: ' pantalon jean ', a: 'Pantalón jean' } });
+  assert.deepEqual(r, { ok: true, cambiados: 3 });
+  const d = llamar({ pin: '1234', accion: 'listar' }).datos;
+  assert.deepEqual(d.compras.map((x) => x.prenda), ['Pantalón jean', 'Pantalón jean', 'Casaca']);
+  assert.deepEqual(d.ventas.map((x) => x.prenda), ['Pantalón jean', 'Casaca']);
+});
+
+test('renombrar errors change nothing', () => {
+  const { llamar, hojas } = crearEntorno();
+  guardarCompra(llamar, compra({ prenda: 'Casaca' }));
+  const antes = filasDe(hojas, 'Compras');
+  assert.deepEqual(llamar({ pin: '1234', accion: 'renombrar', datos: { de: 'Nada', a: 'X' } }),
+    { ok: false, error: 'No se encontró el producto' });
+  assert.deepEqual(llamar({ pin: '1234', accion: 'renombrar', datos: { de: 'Casaca', a: '  ' } }),
+    { ok: false, error: 'Falta: a' });
+  assert.deepEqual(llamar({ pin: '1234', accion: 'renombrar' }), { ok: false, error: 'Falta: a' });
+  assert.deepEqual(filasDe(hojas, 'Compras'), antes);
+});
+
+test('renamed text is stored as plain text', () => {
+  const { llamar, hojas } = crearEntorno();
+  guardarCompra(llamar, compra({ prenda: 'Casaca' }));
+  llamar({ pin: '1234', accion: 'renombrar', datos: { de: 'Casaca', a: '=HYPERLINK("x")' } });
+  assert.ok(hojas.Compras.filas.slice(1).every((f) => f[3] === '\'=HYPERLINK("x")'));
+});
+
+test('wrong PIN cannot edit or rename', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta() }).registro;
+  const antes = filasDe(hojas, 'Ventas');
+  assert.deepEqual(llamar({ pin: '0', accion: 'editar', tipo: 'ventas', id: a.id, datos: venta({ precio: 99 }) }), { ok: false, error: 'PIN incorrecto' });
+  assert.deepEqual(llamar({ pin: '0', accion: 'renombrar', datos: { de: 'Polo', a: 'X' } }), { ok: false, error: 'PIN incorrecto' });
+  assert.deepEqual(filasDe(hojas, 'Ventas'), antes);
 });

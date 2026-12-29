@@ -42,6 +42,17 @@ function procesar(p) {
       borrar(validarTipo(p.tipo), String(p.id || ''));
       return { ok: true };
     });
+    case 'editar': return conBloqueo(function () {
+      const tipo = validarTipo(p.tipo);
+      if (tipo === 'compras') {
+        const compra = editarCompra(String(p.id || ''), p.datos || {});
+        return { ok: true, grupo: compra.grupo, registros: compra.registros };
+      }
+      return { ok: true, registro: editar(tipo, String(p.id || ''), p.datos || {}) };
+    });
+    case 'renombrar': return conBloqueo(function () {
+      return { ok: true, cambiados: renombrar(p.datos || {}) };
+    });
     default: throw new Error('Acción inválida');
   }
 }
@@ -218,6 +229,68 @@ function listarTodo() {
     });
   });
   return datos;
+}
+
+// Same product key as docs/logica.js claveProducto: trimmed, lowercase, inner spaces collapsed.
+function claveProducto(nombre) {
+  return String(nombre == null ? '' : nombre).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function comoTexto(v) {
+  return Object.prototype.toString.call(v) === '[object Date]' ? v.toISOString() : v;
+}
+
+// Validates first, then overwrites the row in place keeping its id and creado.
+function editar(tipo, id, datos) {
+  const registro = construir(tipo, datos);
+  const h = hoja(tipo);
+  const filas = h.getDataRange().getValues();
+  const cols = COLUMNAS[tipo];
+  for (let i = 1; i < filas.length; i++) {
+    if (!id || String(filas[i][0]) !== id) continue;
+    registro.id = id;
+    registro.creado = comoTexto(filas[i][cols.indexOf('creado')]);
+    h.getRange(i + 1, 1, 1, cols.length).setValues([cols.map(function (c) { return celda(registro[c]); })]);
+    return registro;
+  }
+  throw new Error('No se encontró el registro');
+}
+
+// Validates first, then replaces all rows of the purchase, keeping grupo and creado.
+function editarCompra(grupo, datos) {
+  const nuevas = construirCompra(datos);
+  const h = hoja('compras');
+  const filas = h.getDataRange().getValues();
+  const col = COLUMNAS.compras.indexOf('grupo');
+  const indices = [];
+  for (let i = 1; i < filas.length; i++) if (grupo && String(filas[i][col]) === grupo) indices.push(i);
+  if (!indices.length) throw new Error('No se encontró el registro');
+  const creado = comoTexto(filas[indices[0]][COLUMNAS.compras.indexOf('creado')]);
+  for (let k = indices.length - 1; k >= 0; k--) h.deleteRow(indices[k] + 1);
+  const registros = nuevas.map(function (fila) {
+    return Object.assign({ id: Utilities.getUuid(), grupo: grupo }, fila, { creado: creado });
+  });
+  registros.forEach(function (r) { escribir('compras', r); });
+  return { grupo: grupo, registros: registros };
+}
+
+// Renames a product in every Compras and Ventas row; returns how many rows changed.
+function renombrar(d) {
+  const nuevo = texto(d, 'a', true);
+  const clave = claveProducto(d.de);
+  let cambiados = 0;
+  ['compras', 'ventas'].forEach(function (tipo) {
+    const h = hoja(tipo);
+    const filas = h.getDataRange().getValues();
+    const col = COLUMNAS[tipo].indexOf('prenda');
+    for (let i = 1; i < filas.length; i++) {
+      if (!clave || claveProducto(filas[i][col]) !== clave) continue;
+      h.getRange(i + 1, col + 1, 1, 1).setValues([[celda(nuevo)]]);
+      cambiados++;
+    }
+  });
+  if (!cambiados) throw new Error('No se encontró el producto');
+  return cambiados;
 }
 
 // Compras are deleted by grupo (all rows of the purchase); other types by id.
