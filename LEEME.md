@@ -57,7 +57,7 @@ Abrí `docs/config.js` y cambiá:
 API_URL: 'PEGAR_AQUI_LA_URL_DEL_SCRIPT',   // ← pegá la URL del paso 2
 NOMBRE: 'Mi Tienda',                       // ← nombre que aparece arriba
 MONEDA: 'S/',                              // ← símbolo de tu moneda
-METODOS_PAGO: ['Efectivo', 'Transferencia', 'Billetera digital'],
+METODOS_PAGO: ['Efectivo', 'Yape'],
 ```
 
 Si querés que el ícono instalado diga otro nombre, cambiá también `name` y `short_name` en
@@ -120,7 +120,7 @@ No cambies los nombres de las hojas ni de las columnas.
 - **Cambié `Code.gs`:** en Apps Script, **Implementar → Gestionar implementaciones → ✏️ → Versión:
   Nueva versión → Implementar**. La URL no cambia.
 - **Cambié la app (`docs/`):** volvé a subir los archivos a GitHub. El celular toma la versión
-  nueva la próxima vez que la abre con internet.
+  nueva al abrirla con internet (a veces hace falta cerrarla y abrirla una segunda vez).
 - **Cambiar el PIN:** editá la propiedad `PIN` en Apps Script. En los celulares: Resumen →
   **Cerrar sesión** y entrar con el nuevo.
 

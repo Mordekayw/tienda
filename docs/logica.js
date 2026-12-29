@@ -63,7 +63,27 @@
     return (v < 0 ? '-' : '') + moneda + ' ' + Math.abs(v).toFixed(2);
   }
 
-  const Logica = { hoyISO, rango, resumen, historial, dinero };
+  const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+    'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+  // "Hoy", "Ayer", "Sáb 1 mar" or "Mar 31 dic 2024" when the year differs.
+  function etiquetaFecha(fecha, hoy) {
+    if (fecha === hoy) return 'Hoy';
+    const ayer = aFecha(hoy);
+    ayer.setUTCDate(ayer.getUTCDate() - 1);
+    if (fecha === iso(ayer)) return 'Ayer';
+    const d = aFecha(fecha);
+    return DIAS[d.getUTCDay()].slice(0, 3) + ' ' + d.getUTCDate() + ' ' + MESES[d.getUTCMonth()].slice(0, 3) +
+      (fecha.slice(0, 4) === hoy.slice(0, 4) ? '' : ' ' + d.getUTCFullYear());
+  }
+
+  function fechaLarga(fecha) {
+    const d = aFecha(fecha);
+    return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()];
+  }
+
+  const Logica = { hoyISO, rango, resumen, historial, dinero, etiquetaFecha, fechaLarga };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);

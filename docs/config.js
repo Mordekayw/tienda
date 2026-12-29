@@ -7,5 +7,5 @@ window.CONFIG = {
   // Currency symbol.
   MONEDA: 'S/',
   // Payment methods offered (optional field).
-  METODOS_PAGO: ['Efectivo', 'Transferencia', 'Billetera digital'],
+  METODOS_PAGO: ['Efectivo', 'Yape'],
 };

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#c2185b">
+  <meta name="theme-color" content="#f6f6f8">
   <title>Mi Tienda</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icono-192.png">
@@ -11,56 +11,112 @@
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <header><h1 id="titulo">Mi Tienda</h1></header>
-
-  <section id="pantalla-pin" class="vista" hidden>
-    <form id="form-pin" class="tarjeta">
-      <label for="pin">Escribí el PIN</label>
-      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
-      <button type="submit" class="btn-principal">Entrar</button>
+  <!-- Login -->
+  <div id="pantalla-pin" class="login" hidden>
+    <form id="form-pin" class="login-card">
+      <div class="logo" data-icono="bolsa"></div>
+      <h1 class="login-titulo" data-nombre>Mi Tienda</h1>
+      <p class="login-texto">Ingresá tu PIN para continuar</p>
+      <label for="pin" class="sr">PIN</label>
+      <input id="pin" class="input input-pin" type="password" inputmode="numeric"
+             autocomplete="current-password" placeholder="••••••" required>
+      <button type="submit" class="btn btn-primario btn-bloque">Entrar</button>
     </form>
-  </section>
+  </div>
 
-  <main id="app" hidden>
-    <section id="vista-inicio" class="vista">
-      <div class="botones-grandes">
-        <button class="btn-grande venta" data-form="ventas">🛍️ Vendí</button>
-        <button class="btn-grande compra" data-form="compras">📦 Compré</button>
-        <button class="btn-grande gasto" data-form="gastos">🚌 Gasté</button>
+  <div id="app" hidden>
+    <header class="barra">
+      <div>
+        <p class="barra-fecha" id="fecha-hoy"></p>
+        <h1 class="barra-titulo" data-nombre>Mi Tienda</h1>
       </div>
-      <h2>Hoy</h2>
-      <div id="resumen-hoy" class="tarjeta"></div>
-    </section>
+      <button type="button" id="actualizar" class="btn-icono" aria-label="Actualizar datos" data-icono="actualizar"></button>
+    </header>
 
-    <section id="vista-form" class="vista" hidden>
-      <h2 id="form-titulo"></h2>
-      <form id="form-registro" class="tarjeta"></form>
-      <button type="button" class="btn-secundario" data-ir="inicio">Cancelar</button>
-    </section>
+    <main>
+      <!-- Inicio -->
+      <section id="vista-inicio" class="vista">
+        <div id="hero-hoy"></div>
 
-    <section id="vista-resumen" class="vista" hidden>
-      <div class="pestanas" id="pestanas">
-        <button data-periodo="hoy" class="activa">Hoy</button>
-        <button data-periodo="semana">Semana</button>
-        <button data-periodo="mes">Mes</button>
-        <button data-periodo="todo">Todo</button>
-      </div>
-      <div id="resumen-periodo" class="tarjeta"></div>
-      <button type="button" class="btn-secundario" id="salir">Cerrar sesión</button>
-    </section>
+        <h2 class="seccion-titulo">Anotar</h2>
+        <div class="acciones">
+          <button type="button" class="accion accion-venta" data-form="ventas">
+            <span class="accion-icono" data-icono="bolsa"></span>
+            <span class="accion-texto"><strong>Venta</strong><small>Anotá lo que vendiste</small></span>
+          </button>
+          <button type="button" class="accion accion-compra" data-form="compras">
+            <span class="accion-icono" data-icono="caja"></span>
+            <span class="accion-texto"><strong>Compra</strong><small>Mercadería</small></span>
+          </button>
+          <button type="button" class="accion accion-gasto" data-form="gastos">
+            <span class="accion-icono" data-icono="recibo"></span>
+            <span class="accion-texto"><strong>Gasto</strong><small>Pasaje, menú…</small></span>
+          </button>
+        </div>
 
-    <section id="vista-historial" class="vista" hidden>
-      <ul id="lista" class="lista"></ul>
-    </section>
+        <div class="seccion-cabecera">
+          <h2 class="seccion-titulo">Movimientos de hoy</h2>
+          <button type="button" class="btn-link" data-ir="historial">Ver todo</button>
+        </div>
+        <ul id="lista-hoy" class="movs"></ul>
+      </section>
 
-    <nav class="nav">
-      <button data-ir="inicio" class="activa">🏠<span>Inicio</span></button>
-      <button data-ir="resumen">📊<span>Resumen</span></button>
-      <button data-ir="historial">📋<span>Historial</span></button>
+      <!-- Formulario -->
+      <section id="vista-form" class="vista vista-form" hidden>
+        <div class="form-cabecera">
+          <button type="button" class="btn-icono" data-ir="inicio" aria-label="Volver" data-icono="atras"></button>
+          <h2 id="form-titulo"></h2>
+        </div>
+        <form id="form-registro" novalidate></form>
+      </section>
+
+      <!-- Resumen -->
+      <section id="vista-resumen" class="vista">
+        <div class="segmentado" id="pestanas" role="tablist" aria-label="Período">
+          <button type="button" role="tab" data-periodo="hoy" aria-selected="true">Hoy</button>
+          <button type="button" role="tab" data-periodo="semana" aria-selected="false">Semana</button>
+          <button type="button" role="tab" data-periodo="mes" aria-selected="false">Mes</button>
+          <button type="button" role="tab" data-periodo="todo" aria-selected="false">Todo</button>
+        </div>
+        <div id="hero-periodo"></div>
+        <div id="detalle-periodo"></div>
+        <button type="button" class="btn btn-fantasma btn-bloque" id="salir">
+          <span data-icono="salir"></span> Cerrar sesión
+        </button>
+      </section>
+
+      <!-- Historial -->
+      <section id="vista-historial" class="vista">
+        <div class="chips-filtro" id="filtros" role="group" aria-label="Filtrar">
+          <button type="button" data-filtro="todo" aria-pressed="true">Todo</button>
+          <button type="button" data-filtro="ventas" aria-pressed="false">Ventas</button>
+          <button type="button" data-filtro="compras" aria-pressed="false">Compras</button>
+          <button type="button" data-filtro="gastos" aria-pressed="false">Gastos</button>
+        </div>
+        <div id="lista-historial"></div>
+      </section>
+    </main>
+
+    <nav class="nav" aria-label="Secciones">
+      <button type="button" data-ir="inicio" aria-current="page"><span data-icono="inicio"></span>Inicio</button>
+      <button type="button" data-ir="resumen"><span data-icono="grafico"></span>Resumen</button>
+      <button type="button" data-ir="historial"><span data-icono="lista"></span>Historial</button>
     </nav>
-  </main>
+  </div>
 
-  <div id="aviso" class="aviso" hidden></div>
+  <dialog id="confirmar" class="dialogo">
+    <form method="dialog">
+      <div class="dialogo-icono" data-icono="basura"></div>
+      <h2 id="confirmar-titulo"></h2>
+      <p id="confirmar-texto"></p>
+      <div class="dialogo-botones">
+        <button value="no" class="btn btn-secundario">Cancelar</button>
+        <button value="si" class="btn btn-peligro">Borrar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
 
   <script src="config.js"></script>
   <script src="logica.js"></script>

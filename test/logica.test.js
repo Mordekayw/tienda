@@ -53,6 +53,19 @@ test('hoyISO uses the local calendar date', () => {
   assert.equal(L.hoyISO(new Date(2025, 0, 5, 23, 30)), '2025-01-05');
 });
 
+test('date labels: Hoy, Ayer, short date, and year when different', () => {
+  assert.equal(L.etiquetaFecha('2025-03-03', HOY), 'Hoy');
+  assert.equal(L.etiquetaFecha('2025-03-02', HOY), 'Ayer');
+  assert.equal(L.etiquetaFecha('2025-03-01', HOY), 'Sáb 1 mar');
+  assert.equal(L.etiquetaFecha('2024-12-31', HOY), 'Mar 31 dic 2024');
+  assert.equal(L.etiquetaFecha('2025-03-01', '2025-03-02'), 'Ayer');
+  assert.equal(L.etiquetaFecha('2025-02-28', '2025-03-01'), 'Ayer');
+});
+
+test('long date for the header', () => {
+  assert.equal(L.fechaLarga(HOY), 'Lunes 3 de marzo');
+});
+
 test('money format', () => {
   assert.equal(L.dinero(1234.5, 'S/'), 'S/ 1234.50');
   assert.equal(L.dinero(-3, 'S/'), '-S/ 3.00');
