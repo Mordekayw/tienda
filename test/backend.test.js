@@ -14,7 +14,11 @@ function crearEntorno({ pin = '1234' } = {}) {
   const crearHoja = () => ({
     filas: [],
     appendRow(fila) { this.filas.push(fila.slice()); },
-    getDataRange() { return { getValues: () => this.filas.map((f) => f.slice()) }; },
+    // Like Sheets: a leading apostrophe forces text and is not part of the value read back.
+    getDataRange() {
+      return { getValues: () => this.filas.map((f) =>
+        f.map((v) => (typeof v === 'string' && v[0] === "'" ? v.slice(1) : v))) };
+    },
     deleteRow(n) { this.filas.splice(n - 1, 1); },
   });
   const ctx = {
@@ -42,6 +46,7 @@ function crearEntorno({ pin = '1234' } = {}) {
       formatDate: (d) => d.toISOString().slice(0, 10),
     },
     Session: { getScriptTimeZone: () => 'UTC' },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   };
   vm.createContext(ctx);
   vm.runInContext(CODIGO, ctx);
@@ -101,6 +106,17 @@ test('wrong PIN is rejected and writes nothing', () => {
   assert.equal(hojas.Ventas, undefined);
 });
 
+test('every action needs the PIN', () => {
+  for (const pin of [undefined, null, '', 0, [], {}]) {
+    for (const accion of ['listar', 'borrar', 'guardar', 'verificar', 'otra']) {
+      const { llamar, hojas } = crearEntorno();
+      assert.deepEqual(llamar({ pin, accion, tipo: 'ventas', id: 'x', datos: venta() }),
+        { ok: false, error: 'PIN incorrecto' });
+      assert.deepEqual(hojas, {});
+    }
+  }
+});
+
 test('after 10 wrong PINs even the right PIN is blocked', () => {
   const { llamar } = crearEntorno();
   for (let i = 0; i < 10; i++) llamar({ pin: 'x', accion: 'verificar' });
@@ -115,6 +131,12 @@ test('invalid sales are rejected and nothing is written', () => {
     [venta({ precio: 'abc' }), 'precio debe ser un número mayor que 0'],
     [venta({ costo: -1 }), 'costo debe ser un número mayor o igual a 0'],
     [venta({ fecha: '03/03/2025' }), 'Fecha inválida'],
+    [venta({ fecha: '0099-01-01' }), 'Fecha inválida'],
+    [venta({ precio: 0.001 }), 'precio debe ser un número mayor que 0'],
+    [venta({ precio: 1e308 }), 'precio debe ser un número mayor que 0'],
+    [venta({ precio: '0x10' }), 'precio debe ser un número mayor que 0'],
+    [venta({ precio: true }), 'precio debe ser un número mayor que 0'],
+    [venta({ prenda: { a: 1 } }), 'Falta: prenda'],
   ];
   for (const [datos, error] of casos) {
     const { llamar } = crearEntorno();
@@ -132,8 +154,17 @@ test('purchase cantidad must be a whole number of at least 1', () => {
   assert.deepEqual(r, { ok: false, error: 'cantidad debe ser un número entero mayor que 0' });
 });
 
-test('unknown tipo and accion are rejected', () => {
+test('a blank costo counts as no cost', () => {
   const { llamar } = crearEntorno();
+  const r = llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ costo: ' ' }) });
+  assert.equal(r.registro.ganancia, null);
+});
+
+test('unknown tipo and accion are rejected', () => {
+  const { llamar, hojas } = crearEntorno();
+  assert.deepEqual(llamar({ pin: '1234', accion: 'guardar', tipo: ['compras'], datos: {} }),
+    { ok: false, error: 'Tipo inválido' });
+  assert.equal(hojas.Compras, undefined);
   assert.deepEqual(llamar({ pin: '1234', accion: 'guardar', tipo: 'x', datos: {} }),
     { ok: false, error: 'Tipo inválido' });
   assert.deepEqual(llamar({ pin: '1234', accion: 'otra' }),
@@ -144,6 +175,13 @@ test('text starting with = is stored as plain text, not a formula', () => {
   const { llamar, hojas } = crearEntorno();
   llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ prenda: '=HYPERLINK("x")' }) });
   assert.equal(hojas.Ventas.filas[1][2], '\'=HYPERLINK("x")');
+});
+
+test('all text is stored as plain text so Sheets does not turn "2-4" into a date', () => {
+  const { llamar, hojas } = crearEntorno();
+  llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta({ talla: '2-4' }) });
+  assert.equal(hojas.Ventas.filas[1][4], "'2-4");
+  assert.equal(hojas.Ventas.filas[1][6], 35);
 });
 
 test('deletes a record by id', () => {

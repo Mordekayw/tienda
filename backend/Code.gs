@@ -29,8 +29,13 @@ function procesar(p) {
   switch (p.accion) {
     case 'verificar': return { ok: true };
     case 'listar': return { ok: true, datos: listarTodo() };
-    case 'guardar': return { ok: true, registro: guardar(validarTipo(p.tipo), p.datos || {}) };
-    case 'borrar': borrar(validarTipo(p.tipo), String(p.id || '')); return { ok: true };
+    case 'guardar': return conBloqueo(function () {
+      return { ok: true, registro: guardar(validarTipo(p.tipo), p.datos || {}) };
+    });
+    case 'borrar': return conBloqueo(function () {
+      borrar(validarTipo(p.tipo), String(p.id || ''));
+      return { ok: true };
+    });
     default: throw new Error('Acción inválida');
   }
 }
@@ -47,30 +52,44 @@ function verificarPin(pin) {
   }
 }
 
+// Serializes writes so a delete never removes a row shifted by another write.
+function conBloqueo(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function validarTipo(tipo) {
-  if (!Object.prototype.hasOwnProperty.call(COLUMNAS, tipo)) throw new Error('Tipo inválido');
+  if (typeof tipo !== 'string' || !Object.prototype.hasOwnProperty.call(COLUMNAS, tipo)) throw new Error('Tipo inválido');
   return tipo;
 }
 
 // ---------- validation ----------
 
 function texto(d, campo, requerido, max) {
-  const v = d[campo] == null ? '' : String(d[campo]).trim().slice(0, max || 60);
+  const crudo = d[campo];
+  const v = typeof crudo === 'string' || typeof crudo === 'number'
+    ? String(crudo).trim().slice(0, max || 60) : '';
   if (requerido && !v) throw new Error('Falta: ' + campo);
   return v;
 }
 
 function numero(d, campo, opciones) {
   const o = opciones || {};
-  const crudo = d[campo];
+  const crudo = typeof d[campo] === 'string' ? d[campo].trim() : d[campo];
   if (crudo == null || crudo === '') {
     if (o.opcional) return null;
     throw new Error(campo + ' ' + mensajeNumero(o));
   }
-  const n = Number(crudo);
-  const valido = isFinite(n) && (o.cero ? n >= 0 : n > 0) && (!o.entero || Number.isInteger(n));
+  const forma = typeof crudo === 'number' || (typeof crudo === 'string' && /^\d+(\.\d+)?$/.test(crudo));
+  const n = forma ? Math.round(Number(crudo) * 100) / 100 : NaN;
+  const valido = isFinite(n) && n <= 1e9 && (o.cero ? n >= 0 : n > 0) && (!o.entero || Number.isInteger(n));
   if (!valido) throw new Error(campo + ' ' + mensajeNumero(o));
-  return Math.round(n * 100) / 100;
+  return n;
 }
 
 function mensajeNumero(o) {
@@ -82,7 +101,7 @@ function fecha(d) {
   const v = String(d.fecha || '');
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   const f = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  if (!f || f.getUTCDate() !== +m[3] || f.getUTCMonth() !== +m[2] - 1) throw new Error('Fecha inválida');
+  if (!f || +m[1] < 2000 || f.getUTCDate() !== +m[3] || f.getUTCMonth() !== +m[2] - 1) throw new Error('Fecha inválida');
   return v;
 }
 
@@ -111,10 +130,11 @@ function construir(tipo, d) {
   };
 }
 
-// Prevents typed text such as "=IMPORTXML(...)" from being run as a formula.
+// A leading apostrophe makes Sheets keep text as typed: "=IMPORTXML(...)" is not run as a
+// formula and a size like "2-4" is not turned into a date. Sheets hides the apostrophe.
 function celda(v) {
   if (v == null) return '';
-  return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
+  return typeof v === 'string' && v !== '' ? "'" + v : v;
 }
 
 // ---------- storage ----------
