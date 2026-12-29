@@ -28,6 +28,9 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - S16 Product history: "en historial pueda ver un historial de producto por asi decirlo osea por producto" — product detail: stock per size, its purchases and sales, invested, sold, profit.
 - S17 Sale from list: "Sí, elegir de la lista + costo automático": pick product, then a size in stock (shows units left), type price; costo = weighted average costo_unitario of that product+size. Plus "Otro producto" (free text, manual optional cost, not counted in stock) for items bought before the app.
 - S18 Look: "las letras y los colores y el color de fondo sea mas amigable y como muestras el inicio sea mejor"; chosen "Cálido: crema y coral" (Fondo #FFF8F0, Principal #F0705A, Ventas #2E9E6B, Compras #4A8FD9, Gastos #F2A23A); rounded font Nunito bundled locally (fallback ui-rounded/system). Inicio: greeting, Te queda hoy, 3 big actions, low-stock alerts, today's movements; nav: Inicio, Productos, Resumen, Historial.
+- S19 Hero color: "el color de Te queda hoy cambialo por otro color mas agradable y confortante". Parent decision: calm sage/mint teal gradient (light #b8e6d6 → #6cc3ab → #3f9f8a) with dark teal text #0f3b33 (contrast ≥ 4.5:1), keeping the depth effects (rings, glass chips); applies to every hero (Inicio and Resumen).
+- S20 Capital: "que haya un apartado para ver si recuperaste el capital que invertiste y cual es la ganancia total". All-time card "Tu capital" in Resumen: invertido = Σ compras total; volvió = Σ ventas precio (cash in); progress ring recuperado% = min(vendido/invertido,1); text state "Te falta S/ X para recuperar" or "¡Recuperaste tu capital!" (+ S/ extra above it); ganancia total = Σ ganancia de ventas − Σ gastos (with note when ventas sin costo exist); mercadería que te queda valued at cost (Σ stock × costo from inventario). Pure function `capital(datos)` in docs/logica.js → {invertido, vendido, recuperado, falta, extra, porcentaje (0..100, integer), gananciaVentas, gastos, gananciaTotal, sinCosto, stockValor}; invertido 0 → porcentaje 0, falta 0.
+- S21 Resumen layout: "en el apartado de resumen reorganiza todo denuevo que sea mejor a la vista y no uses grafico de barras otro mas agradable porfa". Order: period segmented control → period hero (Te queda) → 2×2 KPI tiles (Vendido, Ganancia, Gastos, Prendas vendidas) → "Tu capital" (S20, all-time, labelled as such) → "Cómo van tus ventas" smooth area/line chart (SVG curve + gradient fill, tap a point shows its values; same series as S11a) → "Cómo te pagan" donut chart with legend → "Lo que más se vende" ranked list (1–5 with colored rank badges and soft progress pills) → "Mercadería comprada". No bar charts anywhere.
 - S9 Profit rule: daily net = sum of sale profits − gastos; compras are not subtracted (inventory investment shown separately).
 
 ## Tasks
@@ -39,6 +42,7 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - T5 S11 — charts, popups, animations in `docs/` — worker (context backstop) — commit: 685470d
 - T6 S12,S15,S16,S17 — backend multi-size purchases + logica stock/history (contract C1/C2) + tests — worker A — commit: 83799a1
 - T7 S12–S18 — UI: forms, Productos, ficha, Inicio, theme (uses contract C2) — worker B — commit: 67585be
+- T8 S19–S21 — hero color, capital card + logic, Resumen redesign without bars — worker — commit: 621588d
 - T4 S10,S1-S6 — redesign `docs/` UI + Efectivo/Yape — inline — commit: ea400a5
 
 ## Contracts (T6/T7)
@@ -66,4 +70,6 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - L8 (user): "que metodo de pago sea efectivo  yape solo esos 2 opcionales"
 - L10 (user): requirements S12–S18 ("listo ahora tengo algunos requerimientos, cuando mi madre compra ... analiza todo"); decisions: sale from list + costo automático; "Contar solo desde ahora"; "Cálido: crema y coral"; seriado answers quoted in S12.
 - L11 (user): "ejecutalo y pon datos temporales para ver como va quedando el sistema" — approved plan incl. "Otro producto".
+- L12 (user): "los colores lo veo muy simple , mejora el efecto de los colores de los cuadros etc" → depth layer 770c2a6.
+- L13 (user): "listo el color de Te queda hoy cambialo por otro color mas agradable y confortante, ademas de que haya un apartado para ver si recuperaste el capital que invertiste y cual es la ganancia total , en el apartado de resumen reorganiza todo denuevo que sea mejor a la vista y no uses grafico de barras otro mas agradable porfa"
 - L9 (user): "tambien apuedes aumentar graficos simples o algo que ayude visualmente o mas cosas ,ventanas emergentes, animaiones etc  que sea agradable"
