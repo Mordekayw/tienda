@@ -299,3 +299,75 @@ test('resumen counts per-talla purchase rows the same as before', () => {
   assert.equal(r.prendasCompradas, 3 + 4 + 5 + 1 + 2);
 });
 
+
+// ---------- S20: capital (all-time) ----------
+
+const compraCap = (total, cantidad, costo, talla, prenda) => ({
+  id: 'c' + total + talla, grupo: 'g' + total, fecha: '2025-03-01', prenda: prenda || 'Polo', linea: 'adulto', talla: talla || 'M',
+  cantidad: cantidad, costo_unitario: costo, total: total, creado: '2025-03-01T08:00:00Z',
+});
+
+test('capital: partially recovered — falta, porcentaje, ganancia total and stock valued at cost', () => {
+  const c = L.capital({
+    compras: [compraCap(100, 10, 10, 'M')],
+    ventas: [
+      { prenda: 'Polo', talla: 'M', precio: 30, ganancia: 20 },
+      { prenda: 'Polo', talla: 'M', precio: 25, ganancia: 15 },
+    ],
+    gastos: [{ monto: 4 }, { monto: 1.5 }],
+  });
+  assert.deepEqual(c, {
+    invertido: 100, vendido: 55, recuperado: 55, falta: 45, extra: 0, porcentaje: 55,
+    gananciaVentas: 35, gastos: 5.5, gananciaTotal: 29.5, sinCosto: 0, stockValor: 80,
+  });
+});
+
+test('capital: invertido 0 gives porcentaje 0 and falta 0 even with sales', () => {
+  const c = L.capital({ compras: [], ventas: [{ prenda: 'X', precio: 40, ganancia: null }], gastos: [{ monto: 3 }] });
+  assert.deepEqual(c, {
+    invertido: 0, vendido: 40, recuperado: 0, falta: 0, extra: 0, porcentaje: 0,
+    gananciaVentas: 0, gastos: 3, gananciaTotal: -3, sinCosto: 1, stockValor: 0,
+  });
+  const vacio = L.capital({});
+  assert.deepEqual([vacio.invertido, vacio.vendido, vacio.porcentaje, vacio.falta, vacio.extra, vacio.gananciaTotal, vacio.stockValor],
+    [0, 0, 0, 0, 0, 0, 0]);
+});
+
+test('capital: recovered exactly is 100% with nothing missing and no extra', () => {
+  const c = L.capital({ compras: [compraCap(100, 5, 20, 'M')], ventas: [{ prenda: 'Polo', precio: 60, ganancia: 40 }, { prenda: 'Polo', precio: 40, ganancia: 20 }] });
+  assert.deepEqual([c.invertido, c.vendido, c.recuperado, c.falta, c.extra, c.porcentaje], [100, 100, 100, 0, 0, 100]);
+});
+
+test('capital: above the capital caps porcentaje at 100 and reports the extra', () => {
+  const c = L.capital({ compras: [compraCap(100, 10, 10, 'M')], ventas: [{ prenda: 'Polo', talla: 'M', precio: 130, ganancia: 60 }] });
+  assert.deepEqual([c.vendido, c.recuperado, c.falta, c.extra, c.porcentaje], [130, 100, 0, 30, 100]);
+});
+
+test('capital: porcentaje is an integer and never shows 100 before the capital is back', () => {
+  const casi = L.capital({ compras: [compraCap(1000, 10, 100, 'M')], ventas: [{ prenda: 'Polo', precio: 999, ganancia: null }] });
+  assert.deepEqual([casi.falta, casi.porcentaje], [1, 99]);
+  const tercio = L.capital({ compras: [compraCap(30, 3, 10, 'M')], ventas: [{ prenda: 'Polo', precio: 10, ganancia: 0 }] });
+  assert.equal(tercio.porcentaje, 33);
+});
+
+test('capital: sales without costo count as vendido but not as ganancia; they are counted in sinCosto', () => {
+  const c = L.capital({
+    compras: [compraCap(200, 10, 20, 'M')],
+    ventas: [
+      { prenda: 'Polo', talla: 'M', precio: 50, ganancia: 30 },
+      { prenda: 'Bufanda', talla: '', precio: 15, ganancia: null },
+      { prenda: 'Polo', talla: 'M', precio: 10, ganancia: undefined },
+    ],
+    gastos: [{ monto: 10 }],
+  });
+  assert.deepEqual([c.vendido, c.gananciaVentas, c.sinCosto, c.gananciaTotal, c.falta], [75, 30, 2, 20, 125]);
+});
+
+test('capital: stockValor sums stock × costo of each size, ignores negative stock and unknown sales', () => {
+  const c = L.capital(stock); // fixture from the stock tests
+  // pantalón: 12→4×10, 13→4×10, 14→2×12.5; casaca M agotada → 0
+  assert.equal(c.stockValor, 40 + 40 + 25);
+  assert.equal(c.invertido, 30 + 40 + 50 + 20 + 100);
+  assert.equal(c.vendido, 30 + 28 + 25 + 90 + 90 + 40 + 15);
+  assert.equal(c.gastos, 4);
+});

@@ -412,31 +412,101 @@
   }
 
   function pintarResumen() {
-    const r = L.resumen(datos, periodo, L.hoyISO());
+    const hoy = L.hoyISO();
+    const r = L.resumen(datos, periodo, hoy);
     $('#hero-periodo').replaceChildren(hero(r, periodo, 'resumen'));
+    const pendiente = estadoCarga();
+    if (pendiente) {
+      $('#kpis').replaceChildren(pendiente);
+      ['#capital', '#graficos', '#detalle-periodo'].forEach((s) => $(s).replaceChildren());
+      return;
+    }
+    $('#kpis').replaceChildren(
+      kpi('kpi-venta', 'bolsa', 'Vendido', dinero(r.vendido)),
+      kpi('kpi-ganancia' + (r.ganancia < 0 ? ' perdida' : ''), 'grafico', 'Ganancia', dinero(r.ganancia)),
+      kpi('kpi-gasto', 'recibo', 'Gastos', dinero(r.gastos)),
+      kpi('kpi-prendas', 'prenda', 'Prendas vendidas', String(r.ventas)));
+    pintarCapital();
     pintarGraficos();
-    const fila = (t, v, clase) => el('div', { className: 'fila' + (clase ? ' ' + clase : '') },
-      [el('span', { textContent: t }), el('strong', { textContent: v })]);
-    const netoClase = r.neto < 0 ? 'negativo' : 'positivo';
-    const total = fila('Te queda', dinero(r.neto), 'fila-total');
-    total.lastChild.classList.add(netoClase);
-    $('#detalle-periodo').replaceChildren(
-      el('div', { className: 'tarjeta' }, [
-        el('p', { className: 'tarjeta-titulo', textContent: 'Ventas' }),
-        fila('Prendas vendidas', String(r.ventas)),
-        fila('Total vendido', dinero(r.vendido)),
-        fila('Ganancia de las ventas', dinero(r.ganancia)),
-        fila('Gastos (pasaje, menú…)', '−' + dinero(r.gastos)),
-        total,
-      ]),
-      el('div', { className: 'tarjeta' }, [
-        el('p', { className: 'tarjeta-titulo', textContent: 'Mercadería comprada' }),
-        fila('Prendas', String(r.prendasCompradas)),
-        fila('Invertido', dinero(r.compras)),
-      ]));
+    const fila = (t, v) => el('div', { className: 'fila' }, [el('span', { textContent: t }), el('strong', { textContent: v })]);
+    $('#detalle-periodo').replaceChildren(el('div', { className: 'tarjeta' }, [
+      el('p', { className: 'tarjeta-titulo', textContent: 'Mercadería comprada' }),
+      fila('Prendas', String(r.prendasCompradas)),
+      fila('Invertido', dinero(r.compras)),
+    ]));
   }
 
-  // ---------- charts (plain DOM/CSS; user text only via textContent) ----------
+  function kpi(clase, iconoNombre, titulo, valor) {
+    return el('div', { className: 'kpi ' + clase }, [
+      el('span', { className: 'kpi-icono' }, [icono(iconoNombre)]),
+      el('span', { className: 'kpi-titulo', textContent: titulo }),
+      el('strong', { className: 'kpi-valor', textContent: valor }),
+    ]);
+  }
+
+  // ---------- SVG helper (createElementNS only; text goes through textContent) ----------
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs, clase) {
+    const e = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, String(attrs[k])));
+    if (clase) e.setAttribute('class', clase);
+    return e;
+  }
+
+  // ---------- Tu capital (S20) ----------
+
+  function pintarCapital() {
+    const c = L.capital(datos);
+    const recuperado = c.invertido > 0 && c.falta === 0;
+    const anillo = svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, 'anillo');
+    anillo.append(svgEl('circle', { cx: 60, cy: 60, r: 48 }, 'anillo-pista'));
+    if (c.porcentaje > 0) { // 0% draws nothing (a round cap would leave a dot)
+      anillo.append(svgEl('circle', { cx: 60, cy: 60, r: 48, pathLength: 100, 'stroke-dasharray': c.porcentaje + ' ' + (100 - c.porcentaje) },
+        'anillo-avance' + (recuperado ? ' anillo-ok' : '')));
+    }
+    const centro = el('div', { className: 'anillo-centro' }, [
+      el('strong', { textContent: c.porcentaje + '%' }), el('span', { textContent: 'recuperado' })]);
+    let titulo;
+    let detalle;
+    if (c.invertido <= 0) {
+      titulo = 'Todavía no anotaste compras';
+      detalle = 'Cuando anotes una compra, acá ves cuánto te falta para recuperarla.';
+    } else if (recuperado) {
+      titulo = '¡Recuperaste tu capital!';
+      detalle = c.extra > 0 ? '+ ' + dinero(c.extra) + ' por encima de lo que invertiste' : 'Justo lo que invertiste volvió a tu bolsillo.';
+    } else {
+      titulo = 'Te falta ' + dinero(c.falta) + ' para recuperar';
+      detalle = 'Ya volvieron ' + dinero(c.recuperado) + ' de ' + dinero(c.invertido) + '.';
+    }
+    const fila = (t, v, clase) => el('div', { className: 'fila' + (clase ? ' ' + clase : '') },
+      [el('span', { textContent: t }), el('strong', { textContent: v })]);
+    const total = fila('Ganancia total', dinero(c.gananciaTotal), 'fila-total');
+    total.lastChild.classList.add(c.gananciaTotal < 0 ? 'negativo' : 'positivo');
+    const nota = c.sinCosto > 0 ? el('p', { className: 'capital-nota' }, [icono('alerta'), el('span', {
+      textContent: c.sinCosto + (c.sinCosto === 1 ? ' venta no tiene costo' : ' ventas no tienen costo') + ': su ganancia no se cuenta.' })]) : null;
+    $('#capital').replaceChildren(el('div', { className: 'tarjeta tarjeta-capital' }, [
+      el('div', { className: 'capital-cab' }, [
+        el('p', { className: 'tarjeta-titulo', textContent: 'Tu capital' }),
+        el('span', { className: 'capital-etiqueta', textContent: 'De todo el tiempo' })]),
+      el('div', { className: 'capital-cuerpo' }, [
+        el('div', { className: 'anillo-caja' }, [anillo, centro]),
+        el('div', { className: 'capital-texto' }, [
+          el('strong', { className: recuperado ? 'capital-ok' : '', textContent: titulo }),
+          el('span', { textContent: detalle })])]),
+      el('div', { className: 'capital-filas' }, [
+        fila('Invertido en mercadería', dinero(c.invertido)),
+        fila('Volvió por tus ventas', dinero(c.vendido)),
+        fila('Mercadería que te queda (a costo)', dinero(c.stockValor))]),
+      el('div', { className: 'capital-filas' }, [
+        fila('Ganancia de las ventas', dinero(c.gananciaVentas)),
+        fila('Gastos (pasaje, menú…)', '−' + dinero(c.gastos)),
+        total]),
+      nota,
+    ]));
+  }
+
+  // ---------- charts (S21): smooth area chart, donut, ranked list; no bars ----------
 
   function tarjetaGrafico(titulo, hijos) {
     return el('div', { className: 'tarjeta tarjeta-grafico' },
@@ -447,47 +517,117 @@
     return el('p', { className: 'vacio-grafico' }, [icono('grafico'), el('span', { textContent: 'Sin ventas en este período' })]);
   }
 
+  // Catmull-Rom through the points as cubic Béziers; control heights stay inside [ymin, ymax] so the curve never dips below the axis.
+  function curvaSuave(pts, ymin, ymax) {
+    const lim = (v) => Math.min(ymax, Math.max(ymin, v));
+    const f = (n) => n.toFixed(1);
+    let d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2] || p2;
+      d += ' C' + f(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f(lim(p1[1] + (p2[1] - p0[1]) / 6)) + ' ' +
+        f(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f(lim(p2[1] - (p3[1] - p1[1]) / 6)) + ' ' + f(p2[0]) + ' ' + f(p2[1]);
+    }
+    return d;
+  }
+
+  const SUBTITULO_VENTAS = { hoy: 'Por día de esta semana', semana: 'Por día de esta semana', mes: 'Por día del mes', todo: 'Por mes, últimos 12 meses' };
+
   function graficoVentas(serie, p) {
-    const titulo = p === 'todo' ? 'Ventas por mes' : 'Ventas por día';
+    const titulo = 'Cómo van tus ventas';
     const cantidad = serie.reduce((t, x) => t + x.cantidad, 0);
     if (!cantidad) return tarjetaGrafico(titulo, [vacioGrafico()]);
-    const max = Math.max.apply(null, serie.map((x) => x.vendido));
-    const mejor = serie.reduce((a, x) => (x.vendido > a.vendido ? x : a), serie[0]);
+    const W = 320;
+    const H = 190;
+    const margenX = 16;
+    const arriba = 16;
+    const base = H - 30;
+    const n = serie.length;
+    const max = Math.max.apply(null, serie.map((x) => x.vendido)) || 1;
     const total = serie.reduce((t, x) => t + x.vendido, 0);
-    const pista = 'Tocá una barra para ver los montos.';
+    const mejor = serie.reduce((a, x) => (x.vendido > a.vendido ? x : a), serie[0]);
+    const paso = (W - 2 * margenX) / (n - 1);
+    const px = (i) => margenX + i * paso;
+    const py = (v) => base - Math.max(0, v) / max * (base - arriba);
+    const ptsVendido = serie.map((x, i) => [px(i), py(x.vendido)]);
+    const ptsGanancia = serie.map((x, i) => [px(i), py(x.ganancia)]);
+    // She sells only on some days: join the days with sales instead of dropping to 0 in between.
+    const activos = serie.map((x, i) => i).filter((i) => serie[i].cantidad);
+    const primero = activos[0];
+    const ultimo = activos[activos.length - 1];
+    const lineaVendido = curvaSuave(activos.map((i) => ptsVendido[i]), arriba, base);
+
+    const grafico = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet' }, 'lg');
+    grafico.setAttribute('role', 'group');
+    grafico.setAttribute('aria-label', titulo + '. ' + SUBTITULO_VENTAS[p]);
+    const degradado = svgEl('linearGradient', { id: 'lg-degradado', x1: 0, y1: 0, x2: 0, y2: 1 });
+    degradado.append(svgEl('stop', { offset: '0%' }, 'lg-parada-a'), svgEl('stop', { offset: '100%' }, 'lg-parada-b'));
+    const defs = svgEl('defs');
+    defs.append(degradado);
+    grafico.append(defs);
+    [arriba, (arriba + base) / 2].forEach((y) => grafico.append(svgEl('line', { x1: margenX, x2: W - margenX, y1: y, y2: y }, 'lg-guia')));
+    grafico.append(svgEl('line', { x1: margenX, x2: W - margenX, y1: base, y2: base }, 'lg-eje'));
+    grafico.append(
+      svgEl('path', { d: lineaVendido + ' L' + px(ultimo).toFixed(1) + ' ' + base + ' L' + px(primero).toFixed(1) + ' ' + base + ' Z', fill: 'url(#lg-degradado)' }, 'lg-area'),
+      svgEl('path', { d: curvaSuave(activos.map((i) => ptsGanancia[i]), arriba, base), pathLength: 1 }, 'lg-ganancia'),
+      svgEl('path', { d: lineaVendido, pathLength: 1 }, 'lg-linea'));
+    serie.forEach((x, i) => {
+      if (p === 'mes' && i !== 0 && (i + 1) % 5 !== 0) return; // month view: label 1, 5, 10, 15…
+      const t = svgEl('text', { x: px(i), y: H - 9, 'text-anchor': 'middle' }, 'lg-etiqueta');
+      t.textContent = x.etiqueta;
+      grafico.append(t);
+    });
+    const guia = svgEl('line', { y1: arriba, y2: base, visibility: 'hidden' }, 'lg-seleccion');
+    grafico.append(guia);
+
+    const pista = 'Tocá un punto para ver los montos.';
     const detalle = el('div', { className: 'grafico-detalle', textContent: pista });
     detalle.setAttribute('aria-live', 'polite');
     const texto = (x) => x.titulo + ': ' + (x.cantidad
       ? 'vendido ' + dinero(x.vendido) + ', ganancia ' + dinero(x.ganancia) + ' (' + plural(x.cantidad, 'venta', 'ventas') + ')'
       : 'sin ventas');
-    const columnas = serie.map((x, i) => {
-      const b = el('button', { type: 'button', className: 'col' });
-      b.setAttribute('aria-pressed', 'false');
-      b.setAttribute('aria-label', texto(x));
-      const barra = el('span', { className: 'col-barra' }, [el('span', { className: 'col-gan' })]);
-      barra.style.height = (x.vendido ? Math.max(3, x.vendido / max * 100) : 0) + '%';
-      barra.firstChild.style.height = (x.vendido && x.ganancia > 0 ? Math.min(100, x.ganancia / x.vendido * 100) : 0) + '%';
-      barra.style.setProperty('--d', Math.min(i * 18, 400) + 'ms');
-      const visible = p !== 'mes' || x.etiqueta === '1' || Number(x.etiqueta) % 5 === 0;
-      b.append(el('span', { className: 'col-area' }, [barra]), el('span', { className: 'col-et', textContent: visible ? x.etiqueta : '' }));
-      b.addEventListener('click', () => {
-        const activa = b.getAttribute('aria-pressed') === 'true';
-        columnas.forEach((o) => o.setAttribute('aria-pressed', 'false'));
-        if (activa) return detalle.replaceChildren(pista);
-        b.setAttribute('aria-pressed', 'true');
-        detalle.replaceChildren(el('strong', { textContent: x.titulo }), el('span', { textContent: x.cantidad
-          ? 'Vendido ' + dinero(x.vendido) + ' · Ganancia ' + dinero(x.ganancia) + ' · ' + plural(x.cantidad, 'venta', 'ventas')
-          : 'Sin ventas' }));
+    const denso = n > 12;
+    const puntos = serie.map((x, i) => {
+      const grupo = svgEl('g', {}, 'lg-punto');
+      if (x.cantidad) grupo.append(svgEl('circle', { cx: ptsVendido[i][0], cy: ptsVendido[i][1], r: denso ? 3 : 4.5 }, 'lg-dot'));
+      // 44px touch target around each point; a tap anywhere on the chart also picks the nearest point
+      const toque = svgEl('circle', { cx: ptsVendido[i][0], cy: ptsVendido[i][1], r: 22, role: 'button', 'aria-pressed': 'false', 'aria-label': texto(x) }, 'lg-toque');
+      if (x.cantidad) toque.setAttribute('tabindex', '0');
+      toque.addEventListener('keydown', (ev) => {
+        if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); elegir(i); }
       });
-      return b;
+      grupo.append(toque);
+      grafico.append(grupo);
+      return grupo;
     });
-    const resumenSr = el('p', { className: 'sr', textContent: titulo + '. Total vendido ' + dinero(total) + ' en ' +
-      plural(cantidad, 'venta', 'ventas') + '. Mayor venta: ' + mejor.titulo + ', ' + dinero(mejor.vendido) + '.' });
-    const grafico = el('div', { className: 'grafico grafico-' + p }, columnas);
-    grafico.setAttribute('role', 'group');
-    grafico.setAttribute('aria-label', titulo);
+
+    function elegir(i) {
+      puntos.forEach((g, k) => {
+        g.classList.toggle('sel', k === i);
+        g.lastChild.setAttribute('aria-pressed', String(k === i));
+      });
+      guia.setAttribute('x1', px(i));
+      guia.setAttribute('x2', px(i));
+      guia.setAttribute('visibility', 'visible');
+      const x = serie[i];
+      detalle.replaceChildren(el('strong', { textContent: x.titulo }), el('span', { textContent: x.cantidad
+        ? 'Vendido ' + dinero(x.vendido) + ' · Ganancia ' + dinero(x.ganancia) + ' · ' + plural(x.cantidad, 'venta', 'ventas')
+        : 'Sin ventas' }));
+    }
+    const indiceDe = (ev) => {
+      const r = grafico.getBoundingClientRect();
+      const vx = (ev.clientX - r.left) / r.width * W;
+      return Math.max(0, Math.min(n - 1, Math.round((vx - margenX) / paso)));
+    };
+    grafico.addEventListener('click', (ev) => elegir(indiceDe(ev)));
+    grafico.addEventListener('pointermove', (ev) => { if (ev.buttons) elegir(indiceDe(ev)); });
+
     return tarjetaGrafico(titulo, [
-      resumenSr,
+      el('p', { className: 'grafico-sub', textContent: SUBTITULO_VENTAS[p] }),
+      el('p', { className: 'sr', textContent: titulo + '. Total vendido ' + dinero(total) + ' en ' +
+        plural(cantidad, 'venta', 'ventas') + '. Mayor venta: ' + mejor.titulo + ', ' + dinero(mejor.vendido) + '.' }),
       el('div', { className: 'leyenda' }, [
         el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-vendido' }), 'Vendido']),
         el('span', { className: 'leyenda-item' }, [el('i', { className: 'punto punto-ganancia' }), 'Ganancia']),
@@ -497,6 +637,44 @@
     ]);
   }
 
+  const CLASE_PAGO = { Efectivo: 'pago-efectivo', Yape: 'pago-yape' };
+
+  // "Cómo te pagan": donut with the total in the center and a legend.
+  function graficoPago(pago) {
+    const titulo = 'Cómo te pagan';
+    const total = pago.reduce((t, x) => t + x.monto, 0);
+    if (!pago.some((x) => x.cantidad)) return tarjetaGrafico(titulo, [vacioGrafico()]);
+    const clase = (x) => CLASE_PAGO[x.metodo] || 'pago-sin';
+    const pct = (x) => (total ? x.monto / total * 100 : 0);
+    const visibles = pago.filter((x) => x.monto > 0);
+    const hueco = visibles.length > 1 ? 1.2 : 0;
+    const dona = svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, 'dona');
+    const mascara = svgEl('mask', { id: 'dona-mascara' });
+    mascara.append(svgEl('circle', { cx: 60, cy: 60, r: 44, pathLength: 100 }, 'dona-barrido'));
+    dona.append(mascara, svgEl('circle', { cx: 60, cy: 60, r: 44 }, 'dona-pista'));
+    const segmentos = svgEl('g', { mask: 'url(#dona-mascara)' });
+    let acumulado = 0;
+    visibles.forEach((x) => {
+      const largo = Math.max(0.5, pct(x) - hueco);
+      segmentos.append(svgEl('circle', { cx: 60, cy: 60, r: 44, pathLength: 100,
+        'stroke-dasharray': largo + ' ' + (100 - largo), 'stroke-dashoffset': -(acumulado + hueco / 2) }, 'dona-seg ' + clase(x)));
+      acumulado += pct(x);
+    });
+    dona.append(segmentos);
+    const centro = el('div', { className: 'dona-centro' }, [el('span', { textContent: 'Total' }), el('strong', { textContent: dinero(total) })]);
+    const filas = pago.map((x) => el('li', { className: 'pago-fila' }, [
+      el('i', { className: 'punto ' + clase(x) }),
+      el('span', { className: 'pago-nombre' }, [el('strong', { textContent: x.metodo }),
+        el('small', { textContent: plural(x.cantidad, 'venta', 'ventas') + (total ? ' · ' + Math.round(pct(x)) + '%' : '') })]),
+      el('strong', { className: 'pago-monto', textContent: dinero(x.monto) }),
+    ]));
+    return tarjetaGrafico(titulo, [
+      el('div', { className: 'dona-caja' }, [dona, centro]),
+      el('ul', { className: 'pago-lista' }, filas),
+    ]);
+  }
+
+  // "Lo que más se vende": ranked 1–5, colored rank badges, soft progress pills.
   function graficoTop(top) {
     const titulo = 'Lo que más se vende';
     if (!top.length) return tarjetaGrafico(titulo, [vacioGrafico()]);
@@ -505,47 +683,26 @@
       const barra = el('span', { className: 'pista-barra' });
       barra.style.width = (x.cantidad / max * 100) + '%';
       barra.style.setProperty('--d', i * 80 + 'ms');
-      return el('li', { className: 'top-fila' }, [
-        el('div', { className: 'top-texto' }, [
-          el('strong', { textContent: x.prenda }),
-          el('span', { textContent: plural(x.cantidad, 'venta', 'ventas') + ' · ' + dinero(x.total) }),
+      return el('li', { className: 'top-fila rango-' + Math.min(i + 1, 4) }, [
+        el('span', { className: 'top-rango', textContent: String(i + 1) }),
+        el('div', { className: 'top-cuerpo' }, [
+          el('div', { className: 'top-texto' }, [
+            el('strong', { textContent: x.prenda }),
+            el('span', { textContent: plural(x.cantidad, 'venta', 'ventas') + ' · ' + dinero(x.total) }),
+          ]),
+          el('span', { className: 'pista' }, [barra]),
         ]),
-        el('span', { className: 'pista' }, [barra]),
       ]);
     });
     return tarjetaGrafico(titulo, [el('ol', { className: 'top' }, filas)]);
   }
 
-  const CLASE_PAGO = { Efectivo: 'pago-efectivo', Yape: 'pago-yape' };
-
-  function graficoPago(pago) {
-    const titulo = 'Cómo te pagan';
-    const total = pago.reduce((t, x) => t + x.monto, 0);
-    if (!pago.some((x) => x.cantidad)) return tarjetaGrafico(titulo, [vacioGrafico()]);
-    const clase = (x) => CLASE_PAGO[x.metodo] || 'pago-sin';
-    const barra = el('div', { className: 'pago-barra' }, pago.filter((x) => x.monto > 0).map((x) => {
-      const seg = el('span', { className: 'pago-seg ' + clase(x) });
-      seg.style.width = (x.monto / total * 100) + '%';
-      return seg;
-    }));
-    barra.setAttribute('aria-hidden', 'true');
-    const filas = pago.map((x) => el('li', { className: 'pago-fila' }, [
-      el('i', { className: 'punto ' + clase(x) }),
-      el('span', { className: 'pago-nombre' }, [el('strong', { textContent: x.metodo }),
-        el('small', { textContent: plural(x.cantidad, 'venta', 'ventas') + (total ? ' · ' + Math.round(x.monto / total * 100) + '%' : '') })]),
-      el('strong', { className: 'pago-monto', textContent: dinero(x.monto) }),
-    ]));
-    return tarjetaGrafico(titulo, [barra, el('ul', { className: 'pago-lista' }, filas)]);
-  }
-
   function pintarGraficos() {
-    const destino = $('#graficos');
-    if (!cargado) return destino.replaceChildren();
     const hoy = L.hoyISO();
-    destino.replaceChildren(
+    $('#graficos').replaceChildren(
       graficoVentas(L.serieVentas(datos, periodo, hoy), periodo),
-      graficoTop(L.topPrendas(datos, periodo, hoy)),
-      graficoPago(L.pagoVentas(datos, periodo, hoy, C.METODOS_PAGO)));
+      graficoPago(L.pagoVentas(datos, periodo, hoy, C.METODOS_PAGO)),
+      graficoTop(L.topPrendas(datos, periodo, hoy)));
   }
 
   const VACIO_FILTRO = { ventas: 'No hay ventas anotadas', compras: 'No hay compras anotadas', gastos: 'No hay gastos anotados' };

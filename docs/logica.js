@@ -260,7 +260,36 @@
     return filas;
   }
 
-  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, alertasStock, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas };
+  // 'Tu capital' (all time): did the sales give back what the purchases cost, and what is the total profit.
+  // porcentaje is an integer 0..100 that only reaches 100 once the capital is fully recovered.
+  function capital(datos) {
+    const suma = (lista, campo) => redondear((lista || []).reduce((t, x) => t + (Number(x[campo]) || 0), 0));
+    const ventas = datos.ventas || [];
+    const invertido = suma(datos.compras, 'total');
+    const vendido = sumaPrecio(ventas);
+    const falta = redondear(Math.max(invertido - vendido, 0));
+    const gananciaVentas = sumaGan(ventas);
+    const gastos = suma(datos.gastos, 'monto');
+    let porcentaje = 0;
+    if (invertido > 0) porcentaje = falta > 0 ? Math.min(99, Math.round(vendido / invertido * 100)) : 100;
+    const stockValor = redondear(inventario(datos).reduce((total, p) => total + p.tallas.reduce(
+      (t, x) => t + Math.max(x.stock, 0) * (x.costo || 0), 0), 0));
+    return {
+      invertido: invertido,
+      vendido: vendido,
+      recuperado: invertido > 0 ? Math.min(vendido, invertido) : 0,
+      falta: invertido > 0 ? falta : 0,
+      extra: invertido > 0 ? redondear(Math.max(vendido - invertido, 0)) : 0,
+      porcentaje: porcentaje,
+      gananciaVentas: gananciaVentas,
+      gastos: gastos,
+      gananciaTotal: redondear(gananciaVentas - gastos),
+      sinCosto: ventas.filter((v) => v.ganancia == null).length,
+      stockValor: stockValor,
+    };
+  }
+
+  const Logica = { hoyISO, rango, resumen, claveProducto, ordenarTallas, inventario, costoDe, alertasStock, historial, historialProducto, dinero, etiquetaFecha, fechaLarga, serieVentas, topPrendas, pagoVentas, capital };
   if (typeof module !== 'undefined' && module.exports) module.exports = Logica;
   else global.Logica = Logica;
 })(this);
