@@ -29,7 +29,7 @@ Google Sheet via an Apps Script web app. Free to deploy, very simple for the sel
 - T2 S1,S4,S5,S6,S9 — PWA `docs/` (moved from app/ for GitHub Pages) (forms, summary, history, manifest, service worker, icons) + logic tests — inline — commit: fbbb504
 - T3 S7,S8 — `LEEME.md` install/deploy guide — inline — commit: 6db027a
 - T1b verifier fixes (validation, plain-text cells, write lock) — inline — commit: aa9ee46 (native review approved, review-5b05d66ecc253606)
-- T5 S11 — charts, popups, animations in `docs/` — worker (context backstop) — commit: pending
+- T5 S11 — charts, popups, animations in `docs/` — worker (context backstop) — commit: 685470d
 - T4 S10,S1-S6 — redesign `docs/` UI + Efectivo/Yape — inline — commit: ea400a5
 
 ## Log
