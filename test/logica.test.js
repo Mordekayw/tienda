@@ -390,3 +390,12 @@ test('precioInusual: true only beyond 2.5x or below 0.4x the median of at least 
   assert.equal(L.precioInusual(pocas, 'Jean', 600), false);
   assert.equal(L.precioInusual({}, 'Jean', 600), false);
 });
+
+test('precioInusual boundaries and invalid input', () => {
+  const d = (p) => ({ ventas: p.map((x) => ({ prenda: 'Polo', precio: x })) });
+  const q = (p, x) => L.precioInusual(d(p), 'Polo', x);
+  assert.deepEqual([q([10, 10, 10], 25), q([10, 10, 10], 25.01), q([10, 10, 10], 4), q([10, 10, 10], 3.99)], [false, true, false, true]);
+  assert.equal(q([10, 10], 100), false);
+  assert.deepEqual([q([10, 20, 30, 40], 63), q([10, 20, 30, 40], 62)], [true, false]);
+  assert.deepEqual(['', null, undefined, 0, -5, 'abc', NaN].map((p) => q([10, 10, 10], p)), Array(7).fill(false));
+});

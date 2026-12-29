@@ -257,6 +257,7 @@ function editar(tipo, id, datos) {
 }
 
 // Validates first, then replaces all rows of the purchase, keeping grupo and creado.
+// New rows are written before the old ones are removed, so a failed write never loses the purchase.
 function editarCompra(grupo, datos) {
   const nuevas = construirCompra(datos);
   const h = hoja('compras');
@@ -266,11 +267,19 @@ function editarCompra(grupo, datos) {
   for (let i = 1; i < filas.length; i++) if (grupo && String(filas[i][col]) === grupo) indices.push(i);
   if (!indices.length) throw new Error('No se encontró el registro');
   const creado = comoTexto(filas[indices[0]][COLUMNAS.compras.indexOf('creado')]);
-  for (let k = indices.length - 1; k >= 0; k--) h.deleteRow(indices[k] + 1);
   const registros = nuevas.map(function (fila) {
     return Object.assign({ id: Utilities.getUuid(), grupo: grupo }, fila, { creado: creado });
   });
-  registros.forEach(function (r) { escribir('compras', r); });
+  let escritas = 0;
+  try {
+    registros.forEach(function (r) { escribir('compras', r); escritas++; });
+  } catch (err) {
+    // roll back the new rows already appended (they are the last ones), keep the originals
+    const ultima = filas.length + escritas;
+    for (let k = 0; k < escritas; k++) h.deleteRow(ultima - k);
+    throw err;
+  }
+  for (let k = indices.length - 1; k >= 0; k--) h.deleteRow(indices[k] + 1);
   return { grupo: grupo, registros: registros };
 }
 

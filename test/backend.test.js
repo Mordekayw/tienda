@@ -451,3 +451,58 @@ test('wrong PIN cannot edit or rename', () => {
   assert.deepEqual(llamar({ pin: '0', accion: 'renombrar', datos: { de: 'Polo', a: 'X' } }), { ok: false, error: 'PIN incorrecto' });
   assert.deepEqual(filasDe(hojas, 'Ventas'), antes);
 });
+
+test('editar compra: a failing write keeps the original rows (new rows are written before old ones are removed)', () => {
+  const { llamar, hojas } = crearEntorno();
+  const g = guardarCompra(llamar, compra());
+  const antes = filasDe(hojas, 'Compras');
+  const orig = hojas.Compras.appendRow;
+  let n = 0;
+  hojas.Compras.appendRow = function (f) { if (++n === 2) throw new Error('quota'); return orig.call(this, f); };
+  const r = llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: g.grupo,
+    datos: compra({ tallas: [{ talla: '1', cantidad: 1 }, { talla: '2', cantidad: 1 }, { talla: '3', cantidad: 1 }] }) });
+  assert.deepEqual(r, { ok: false, error: 'quota' });
+  assert.deepEqual(filasDe(hojas, 'Compras'), antes); // old rows intact, no half-written new rows left
+});
+
+test('editar rejects odd ids and writes nothing', () => {
+  const { llamar, hojas } = crearEntorno();
+  llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta() });
+  guardarCompra(llamar, compra());
+  hojas.Compras.filas.push(['legacy', '', '2025-03-01', 'Viejo', 'nino', '8', 1, 5, 5, 'x']);
+  const antes = [filasDe(hojas, 'Ventas'), filasDe(hojas, 'Compras')];
+  for (const id of ['', 0, null, [], {}, 12, 'legacy']) {
+    for (const tipo of ['ventas', 'compras']) {
+      const r = llamar({ pin: '1234', accion: 'editar', tipo, id, datos: tipo === 'ventas' ? venta({ precio: 9 }) : compra({ prenda: 'X' }) });
+      assert.deepEqual(r, { ok: false, error: 'No se encontró el registro' });
+    }
+  }
+  assert.deepEqual([filasDe(hojas, 'Ventas'), filasDe(hojas, 'Compras')], antes);
+});
+
+test('editar compra keeps other groups intact, preserves a Date creado, ignores id/grupo/creado overrides', () => {
+  const { llamar, hojas } = crearEntorno();
+  const g = [0, 1, 2].map((i) => guardarCompra(llamar, compra({ prenda: 'P' + i })));
+  const d = new Date('2025-03-03T10:00:00Z');
+  hojas.Compras.filas.slice(1).forEach((f) => { if (f[1] === "'" + g[0].grupo) f[9] = d; }); // raw cells keep the text apostrophe
+  llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: g[0].grupo,
+    datos: compra({ prenda: '=2+2', grupo: 'evil', id: 'evil', creado: 'evil', tallas: [{ talla: '6', cantidad: 1 }, { talla: '7', cantidad: 1 }, { talla: '8', cantidad: 1 }] }) });
+  llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: g[1].grupo, datos: compra({ prenda: 'P1b', tallas: [{ talla: '9', cantidad: 1 }] }) });
+  const c = llamar({ pin: '1234', accion: 'listar' }).datos.compras;
+  assert.deepEqual(g.map((x) => c.filter((r) => r.grupo === x.grupo).length), [3, 1, 3]);
+  assert.equal(new Set(c.map((r) => r.id)).size, c.length);
+  assert.ok(c.filter((r) => r.grupo === g[0].grupo).every((r) => r.creado === d.toISOString() && r.prenda === '=2+2' && r.id !== 'evil'));
+});
+
+test('undo (borrar) after edit removes the edited record; second undo and edit-after-delete fail cleanly', () => {
+  const { llamar, hojas } = crearEntorno();
+  const a = llamar({ pin: '1234', accion: 'guardar', tipo: 'ventas', datos: venta() }).registro;
+  const g = guardarCompra(llamar, compra());
+  llamar({ pin: '1234', accion: 'editar', tipo: 'ventas', id: a.id, datos: venta({ precio: 50 }) });
+  llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: g.grupo, datos: compra({ prenda: 'Q' }) });
+  assert.equal(llamar({ pin: '1234', accion: 'borrar', tipo: 'ventas', id: a.id }).ok, true);
+  assert.equal(llamar({ pin: '1234', accion: 'borrar', tipo: 'compras', id: g.grupo }).ok, true);
+  assert.equal(llamar({ pin: '1234', accion: 'borrar', tipo: 'ventas', id: a.id }).error, 'No se encontró el registro');
+  assert.equal(llamar({ pin: '1234', accion: 'editar', tipo: 'compras', id: g.grupo, datos: compra() }).error, 'No se encontró el registro');
+  assert.deepEqual([hojas.Ventas.filas.length, hojas.Compras.filas.length], [1, 1]);
+});

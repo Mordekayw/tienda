@@ -142,7 +142,9 @@
           cerrarExito();
         } catch (e) {
           cerrarExito();
-          avisar(e.message + ' No se deshizo: el registro sigue guardado.', true);
+          avisar(e.message === 'No se encontró el registro'
+            ? 'Ese registro ya no existe (quizás ya se borró).'
+            : e.message + ' No se deshizo: el registro sigue guardado.', true);
         }
       });
       tarjeta.append(b);
